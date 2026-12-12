@@ -6,7 +6,7 @@ Elektroniczna wersja dzienniczka Hausera dla osób z chorobą Parkinsona: wpis s
 
 ## Gotowe APK
 
-Każdy push na `main` buduje aplikacje w GitHub Actions. Pliki do pobrania: zakładka **Actions** › ostatni udany przebieg „Build APK” › sekcja **Artifacts** › `DzienniczekHausera-apk` (w środku `…-telefon.apk` i `…-zegarek.apk`).
+Każdy push na `main` buduje aplikacje w GitHub Actions i publikuje je w wydaniu **[Najnowsza wersja](https://github.com/obuh707/DzienniczekHausera/releases/latest)**: `DzienniczekHausera-telefon.apk` i `DzienniczekHausera-zegarek.apk`.
 
 Wersje debug są podpisane wspólnym kluczem z folderu `keystore/` (tylko do użytku własnego), więc kolejne wersje z CI i z Android Studio instalują się jedna na drugiej, a telefon i zegarek się „widzą”.
 
