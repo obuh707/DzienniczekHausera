@@ -19,11 +19,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-
+      # Android SDK jest już zainstalowany na maszynach GitHuba (ANDROID_HOME); dokładamy platformę 36.
       - name: SDK platform 36
-        run: yes | sdkmanager --licenses > /dev/null; sdkmanager "platforms;android-36" "build-tools;35.0.0"
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-36" "build-tools;35.0.0" > /dev/null
 
       - name: Gradle cache
         uses: gradle/actions/setup-gradle@v4
