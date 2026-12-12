@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dzienniczek Hausera</string>
+    <string name="channel_reminders">Przypomnienia o wpisie</string>
+    <string name="channel_reminders_desc">Co 30 minut pytanie o aktualny stan</string>
+    <string name="reminder_title">Jak się czujesz? (%1$s)</string>
+    <string name="reminder_text">Zaznacz stan. Pompa: %1$s</string>
+    <string name="reminder_text_no_pump">Zaznacz stan z ostatnich 30 minut</string>
+    <string name="action_other">Inny…</string>
+</resources>
