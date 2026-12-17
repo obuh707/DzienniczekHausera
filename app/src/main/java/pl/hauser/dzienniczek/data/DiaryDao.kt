@@ -95,4 +95,16 @@ interface DiaryDao {
 
     @Query("UPDATE motion_results SET isBaseline = :baseline WHERE id = :id")
     suspend fun setMotionBaseline(id: Long, baseline: Boolean)
+
+    @Insert
+    suspend fun insertInfusionSite(site: InfusionSite): Long
+
+    @Query("DELETE FROM infusion_sites WHERE id = :id")
+    suspend fun deleteInfusionSite(id: Long)
+
+    @Query("SELECT * FROM infusion_sites ORDER BY at DESC LIMIT 200")
+    fun observeInfusionSites(): Flow<List<InfusionSite>>
+
+    @Query("SELECT * FROM infusion_sites WHERE at BETWEEN :from AND :to ORDER BY at")
+    suspend fun infusionSitesBetween(from: Long, to: Long): List<InfusionSite>
 }

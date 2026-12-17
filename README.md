@@ -59,8 +59,12 @@ Testy ruchowe › **Stukanie palcem**: wybór ręki, odliczanie, 10 s stukania n
 2. W Dzienniczku: **„Pobieraj sen z zegarka”** → zgoda na odczyt snu.
 3. Po każdym otwarciu aplikacji pojawi się propozycja, np. „Zegarek: sen 23:10–6:35 – wpisać 15 pól jako Sen?”. Pole liczy się jako sen, gdy sen (bez faz czuwania) zajmuje co najmniej 15 z 30 minut. Pola już wypełnione nie są nadpisywane.
 
+### Pacjent i wkłucia
+- **Imię i nazwisko pacjenta**: na górze ekranu „Dziś” (dotknij, aby wpisać lub zmienić). Trafia do nagłówka raportu i PDF.
+- **Wkłucia pompy**: na karcie pompy przycisk **Wkłucia** – data, godzina i miejsce każdego wkłucia (gotowe miejsca albo własne), z uwagami. Karta pompy pokazuje ostatnie wkłucie i ile dni temu było. Wkłucia z wybranego okresu są w raporcie i PDF.
+
 ### Raport i PDF
-**Raport** (3 lub 7 dni): czas OFF i ON z kłopotliwymi dyskinezami (godz./dobę i % czuwania), dobry czas ON, karta Hausera, liczba dawek dodatkowych i testów. **Zapisz PDF** tworzy kartę A4 w poziomie: kolory **i litery** (czytelne po druku czarno-białym), dawki dodatkowe, ustawienia i zmiany profilu pompy, tabela testów z % normy.
+**Raport** (3, 7, 30 dni albo dowolny zakres dat z kalendarza, do roku): czas OFF i ON z kłopotliwymi dyskinezami (godz./dobę i % czuwania), dobry czas ON, karta Hausera, liczba dawek dodatkowych i testów. **Zapisz PDF** tworzy kartę A4 w poziomie: kolory **i litery** (czytelne po druku czarno-białym), dawki dodatkowe, ustawienia i zmiany profilu pompy, tabela testów z % normy.
 
 ## Struktura
 

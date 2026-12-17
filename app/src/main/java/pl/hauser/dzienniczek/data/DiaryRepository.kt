@@ -22,9 +22,14 @@ private val PUMP_STATE_EVENTS = setOf("profile", "config", "disabled")
 class DiaryRepository(
     private val dao: DiaryDao,
     private val pump: PumpSettingsStore,
+    private val patient: PatientStore,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val pumpConfig: StateFlow<PumpConfig> get() = pump.config
+
+    val patientName: StateFlow<String> get() = patient.name
+
+    fun setPatientName(name: String) = patient.setName(name)
 
     fun observeDay(date: LocalDate): Flow<List<DiaryEntry>> = dao.observeDay(date.toString())
 
@@ -191,11 +196,22 @@ class DiaryRepository(
 
     suspend fun setMotionBaseline(id: Long, baseline: Boolean) = dao.setMotionBaseline(id, baseline)
 
+    // --- Wkłucia pompy ---
+
+    fun observeInfusionSites(): Flow<List<InfusionSite>> = dao.observeInfusionSites()
+
+    suspend fun addInfusionSite(at: Long, site: String, note: String) {
+        dao.insertInfusionSite(InfusionSite(at = at, site = site.trim(), note = note.trim()))
+    }
+
+    suspend fun deleteInfusionSite(id: Long) = dao.deleteInfusionSite(id)
+
     // --- Dane do raportu ---
 
     suspend fun reportData(from: LocalDate, to: LocalDate): ReportData {
         val entries = dao.entriesBetween(from.toString(), to.toString())
         return ReportData(
+            patientName = patient.name.value,
             from = from,
             to = to,
             entries = entries,
@@ -209,6 +225,7 @@ class DiaryRepository(
             tapBaseline = dao.tapBaseline(),
             motion = dao.motionResultsBetween(startMillis(from), endMillis(to)),
             motionBaseline = dao.motionBaseline(),
+            infusionSites = dao.infusionSitesBetween(startMillis(from), endMillis(to)),
         )
     }
 
@@ -218,6 +235,7 @@ class DiaryRepository(
 
 /** Wszystko, czego potrzebuje ekran raportu i PDF – pobrane jednym wywołaniem. */
 data class ReportData(
+    val patientName: String,
     val from: LocalDate,
     val to: LocalDate,
     val entries: List<DiaryEntry>,
@@ -231,4 +249,5 @@ data class ReportData(
     val tapBaseline: List<TapResult> = emptyList(),
     val motion: List<MotionResult> = emptyList(),
     val motionBaseline: List<MotionResult> = emptyList(),
+    val infusionSites: List<InfusionSite> = emptyList(),
 )

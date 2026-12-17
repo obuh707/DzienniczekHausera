@@ -117,3 +117,14 @@ data class MotionResult(
 
 fun MotionResult.tug() = pl.hauser.analysis.TugMetrics.fromMap(pl.hauser.analysis.MetricsCodec.decode(metrics))
 fun MotionResult.balance() = pl.hauser.analysis.BalanceMetrics.fromMap(pl.hauser.analysis.MetricsCodec.decode(metrics))
+
+/** Wkłucie pompy (założenie nowej kaniuli): kiedy i w którym miejscu. Pomaga zmieniać miejsca i pokazać je lekarzowi. */
+@Entity(tableName = "infusion_sites")
+data class InfusionSite(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Chwila wkłucia (epoch millis). */
+    val at: Long,
+    /** Miejsce, np. „Brzuch – lewa góra”. */
+    val site: String,
+    val note: String = "",
+)

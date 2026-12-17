@@ -31,7 +31,7 @@ import pl.hauser.dzienniczek.ui.theme.DiaryTheme
 import java.time.LocalDate
 
 /** Ekrany aplikacji – na razie bez biblioteki nawigacji, wystarczy prosty przełącznik. */
-private enum class Screen { TODAY, PUMP, TESTS, TAP, REPORT }
+private enum class Screen { TODAY, PUMP, INFUSIONS, TESTS, TAP, REPORT }
 
 class MainActivity : ComponentActivity() {
 
@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
     }
     private val tapVm: TapTestViewModel by viewModels {
         viewModelFactory { initializer { TapTestViewModel(app.repository) } }
+    }
+    private val infusionVm: InfusionViewModel by viewModels {
+        viewModelFactory { initializer { InfusionViewModel(app.repository) } }
     }
     private val reportVm: ReportViewModel by viewModels {
         viewModelFactory { initializer { ReportViewModel(app.repository) } }
@@ -76,6 +79,8 @@ class MainActivity : ComponentActivity() {
                         val sleep by vm.sleepSuggestion.collectAsStateWithLifecycle()
                         val healthStatus by vm.healthStatus.collectAsStateWithLifecycle()
                         val sleepInfo by vm.sleepInfo.collectAsStateWithLifecycle()
+                        val patientName by app.repository.patientName.collectAsStateWithLifecycle()
+                        val infusions by infusionVm.sites.collectAsStateWithLifecycle()
                         state?.let {
                             TodayScreen(
                                 state = it,
@@ -100,6 +105,10 @@ class MainActivity : ComponentActivity() {
                                 onNextDay = { vm.nextDay() },
                                 onToday = vm::backToToday,
                                 onClear = vm::clearSelected,
+                                patientName = patientName,
+                                onPatientName = { app.repository.setPatientName(it) },
+                                lastInfusion = infusions.firstOrNull(),
+                                onOpenInfusions = { screen = Screen.INFUSIONS },
                             )
                         }
                     }
@@ -113,6 +122,16 @@ class MainActivity : ComponentActivity() {
                                 onBack = { screen = Screen.TODAY },
                             )
                         }
+                    }
+
+                    Screen.INFUSIONS -> {
+                        val sites by infusionVm.sites.collectAsStateWithLifecycle()
+                        InfusionSitesScreen(
+                            sites = sites,
+                            onAdd = infusionVm::add,
+                            onDelete = infusionVm::delete,
+                            onBack = { screen = Screen.TODAY },
+                        )
                     }
 
                     Screen.TESTS -> {
@@ -158,14 +177,15 @@ class MainActivity : ComponentActivity() {
 
                     Screen.REPORT -> {
                         val data by reportVm.data.collectAsStateWithLifecycle()
-                        val days by reportVm.days.collectAsStateWithLifecycle()
+                        val range by reportVm.range.collectAsStateWithLifecycle()
                         val message by reportVm.message.collectAsStateWithLifecycle()
                         val context = LocalContext.current
                         ReportScreen(
                             data = data,
-                            days = days,
+                            range = range,
                             message = message,
                             onDays = reportVm::setDays,
+                            onRange = reportVm::setRange,
                             onExport = { uri -> reportVm.exportPdf(context.applicationContext, uri) },
                             onBack = { screen = Screen.TODAY },
                             onEditDay = { day ->

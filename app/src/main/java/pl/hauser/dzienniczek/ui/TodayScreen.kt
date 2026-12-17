@@ -27,6 +27,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import pl.hauser.dzienniczek.data.InfusionSite
+import pl.hauser.dzienniczek.data.PatientStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +92,10 @@ fun TodayScreen(
     onNextDay: () -> Unit,
     onToday: () -> Unit,
     onClear: () -> Unit,
+    patientName: String,
+    onPatientName: (String) -> Unit,
+    lastInfusion: InfusionSite?,
+    onOpenInfusions: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -92,6 +106,7 @@ fun TodayScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        PatientLine(patientName, onPatientName)
         DayHeader(state, onPreviousDay, onNextDay, onToday)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -105,7 +120,7 @@ fun TodayScreen(
 
         if (state.isToday) {
             SleepCard(sleep, healthStatus, sleepInfo, onConnectHealth, onSyncSleep, onApproveSleep, onDismissSleep)
-            PumpCard(state, onOpenPumpSettings, onProfile, onExtraDose)
+            PumpCard(state, lastInfusion, onOpenInfusions, onOpenPumpSettings, onProfile, onExtraDose)
         } else {
             Text(
                 "Uzupełniasz wcześniejszy dzień. Po wybraniu stanu przechodzimy do następnego pola.",
@@ -128,6 +143,8 @@ private fun Card(content: @Composable () -> Unit) {
 @Composable
 private fun PumpCard(
     state: TodayUiState,
+    lastInfusion: InfusionSite?,
+    onOpenInfusions: () -> Unit,
     onOpenPumpSettings: () -> Unit,
     onProfile: (PumpProfile) -> Unit,
     onExtraDose: () -> Unit,
@@ -196,9 +213,51 @@ private fun PumpCard(
                 }
             }
         }
-        TextButton(onClick = onOpenPumpSettings, modifier = Modifier.heightIn(min = 44.dp)) {
-            Text("Ustawienia pompy")
+        lastInfusion?.let {
+            Text(
+                "Ostatnie wkłucie: ${it.site} · ${it.ageLabel()}",
+                style = MaterialTheme.typography.labelMedium, color = Muted,
+            )
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onOpenInfusions, modifier = Modifier.heightIn(min = 44.dp)) { Text("Wkłucia") }
+            TextButton(onClick = onOpenPumpSettings, modifier = Modifier.heightIn(min = 44.dp)) { Text("Ustawienia pompy") }
+        }
+    }
+}
+
+/** Imię i nazwisko pacjenta – trafia do raportu i PDF. Dotknięcie otwiera okno edycji. */
+@Composable
+private fun PatientLine(name: String, onSave: (String) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { editing = true }, modifier = Modifier.heightIn(min = 44.dp)) {
+        Text(
+            if (name.isBlank()) "Dodaj imię i nazwisko pacjenta" else "Pacjent: $name  ✎",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    if (editing) {
+        var draft by rememberSaveable { mutableStateOf(name) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Pacjent") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= PatientStore.MAX_LENGTH) draft = it },
+                    label = { Text("Imię i nazwisko") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSave(draft)
+                    editing = false
+                }) { Text("Zapisz") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Anuluj") } },
+        )
     }
 }
 

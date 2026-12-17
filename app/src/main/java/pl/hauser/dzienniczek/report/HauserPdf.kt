@@ -73,6 +73,7 @@ object HauserPdf {
             grid(pager, data)
             summary(pager, data)
             pump(pager, data)
+            infusions(pager, data)
             tests(pager, data)
             taps(pager, data)
             tug(pager, data)
@@ -137,6 +138,11 @@ object HauserPdf {
     private fun header(p: Pager, d: ReportData) {
         val days = ChronoUnit.DAYS.between(d.from, d.to) + 1
         p.canvas.drawText("Dzienniczek Hausera", M, p.y + 16, text(18f, bold = true))
+        if (d.patientName.isNotBlank()) {
+            val t = text(14f, bold = true)
+            t.textAlign = Paint.Align.RIGHT
+            p.canvas.drawText("Pacjent: ${d.patientName}", W - M, p.y + 16, t)
+        }
         p.canvas.drawText(
             "${d.from.format(dateFmt)} – ${d.to.format(dateFmt)} ($days dni) · wypełnienie " +
                 "${(d.summary.coverage * 100).toInt()}% pól · wygenerowano ${LocalDate.now().format(dateFmt)}",
@@ -154,17 +160,25 @@ object HauserPdf {
         val zone = ZoneId.systemDefault()
         val dosesByDay = d.extraDoses.groupBy { Instant.ofEpochMilli(it.takenAt).atZone(zone).toLocalDate() }
 
-        p.ensure(16 + rowH * days.size + 40)
-        val c = p.canvas
         val x0 = M + labelW
-        // Godziny nad siatką
-        for (h in 0..24 step 2) {
-            c.drawText("$h", x0 + h * 2 * cellW - 3, p.y + 9, text(7f, Color.DKGRAY))
-        }
-        p.y += 13
         val line = Paint().apply { color = 0xFFC9D1DB.toInt(); strokeWidth = 0.5f; style = Paint.Style.STROKE }
         val doseMark = fill(Color.BLACK)
+
+        // Godziny nad siatką – powtarzane na każdej stronie, gdy raport obejmuje wiele dni.
+        fun hoursHeader() {
+            for (h in 0..24 step 2) {
+                p.canvas.drawText("$h", x0 + h * 2 * cellW - 3, p.y + 9, text(7f, Color.DKGRAY))
+            }
+            p.y += 13
+        }
+        p.ensure(13 + rowH * minOf(days.size, 3))
+        hoursHeader()
         for (day in days) {
+            if (p.y + rowH > H - M - 14) {
+                p.newPage()
+                hoursHeader()
+            }
+            val c = p.canvas
             c.drawText(day.format(dayFmt), M, p.y + 13, text(8f))
             val entries = byDay[day.toString()].orEmpty().associateBy { it.slot }
             for (slot in 0 until Slots.PER_DAY) {
@@ -189,6 +203,8 @@ object HauserPdf {
             }
             p.y += rowH + 3
         }
+        p.ensure(30)
+        val c = p.canvas
         // Legenda
         var x = M
         p.y += 6
@@ -401,6 +417,24 @@ object HauserPdf {
             floatArrayOf(M, M + 90, M + 210, M + 310, M + 390, M + 450),
             rows,
             "Kołysanie = RMS przyspieszenia poziomego w mm/s² (mniej = stabilniej). Korekty = gwałtowne ruchy (krok, złapanie się).",
+        )
+    }
+
+    private fun infusions(p: Pager, d: ReportData) {
+        val zone = ZoneId.systemDefault()
+        val rows = d.infusionSites.map { s ->
+            listOf(
+                LocalDateTime.ofInstant(Instant.ofEpochMilli(s.at), zone).format(timeFmt),
+                s.site,
+                s.note,
+            )
+        }
+        table(
+            p, "Wkłucia pompy",
+            listOf("kiedy", "miejsce", "uwagi"),
+            floatArrayOf(M, M + 90, M + 260),
+            rows,
+            "Wpisy pacjenta: data i miejsce każdego wkłucia.",
         )
     }
 }

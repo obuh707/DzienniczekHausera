@@ -27,6 +27,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -44,6 +56,7 @@ import pl.hauser.dzienniczek.data.HauserState
 import pl.hauser.dzienniczek.data.ReportData
 import pl.hauser.dzienniczek.data.Slots
 import pl.hauser.dzienniczek.data.hauserState
+import pl.hauser.dzienniczek.ui.TodayViewModel
 import pl.hauser.dzienniczek.ui.theme.EmptySlot
 import pl.hauser.dzienniczek.ui.theme.Muted
 import pl.hauser.dzienniczek.ui.theme.color
@@ -51,9 +64,14 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Okres raportu; [presetDays] = 3/7/30 dla szybkich wyborów, null = zakres wybrany z kalendarza. */
+data class ReportRange(val from: LocalDate, val to: LocalDate, val presetDays: Int?) {
+    val days: Long get() = ChronoUnit.DAYS.between(from, to) + 1
+}
+
 class ReportViewModel(private val repo: DiaryRepository) : ViewModel() {
-    private val _days = MutableStateFlow(3)
-    val days: StateFlow<Int> = _days
+    private val _range = MutableStateFlow(preset(3))
+    val range: StateFlow<ReportRange> = _range
 
     private val _data = MutableStateFlow<ReportData?>(null)
     val data: StateFlow<ReportData?> = _data
@@ -66,15 +84,41 @@ class ReportViewModel(private val repo: DiaryRepository) : ViewModel() {
     }
 
     fun setDays(n: Int) {
-        _days.value = n
+        _range.value = preset(n)
+        load()
+    }
+
+    /** Dowolny zakres z kalendarza; daty w przyszłości przycinamy do dziś, a długość do roku. */
+    fun setRange(from: LocalDate, to: LocalDate) {
+        val today = LocalDate.now()
+        val end = minOf(maxOf(from, to), today)
+        var start = minOf(from, to, end)
+        _message.value = null
+        if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_DAYS) {
+            start = end.minusDays(MAX_DAYS - 1)
+            _message.value = "Raport obejmuje najwyżej $MAX_DAYS dni – skrócono do ${start.format(rangeFmt)}–${end.format(rangeFmt)}."
+        }
+        _range.value = ReportRange(start, end, null)
         load()
     }
 
     fun load() {
         viewModelScope.launch {
-            val to = LocalDate.now()
-            _data.value = repo.reportData(to.minusDays(_days.value - 1L), to)
+            val r = _range.value
+            // Szybkie wybory („ostatnie N dni”) zawsze liczymy od dziś – także po północy.
+            val current = r.presetDays?.let { preset(it) } ?: r
+            _range.value = current
+            _data.value = repo.reportData(current.from, current.to)
         }
+    }
+
+    private fun preset(n: Int): ReportRange {
+        val to = LocalDate.now()
+        return ReportRange(to.minusDays(n - 1L), to, n)
+    }
+
+    companion object {
+        const val MAX_DAYS = 366L
     }
 
     fun exportPdf(context: Context, uri: Uri) {
@@ -92,13 +136,16 @@ class ReportViewModel(private val repo: DiaryRepository) : ViewModel() {
 
 private val PL = Locale("pl", "PL")
 private val dayFmt = DateTimeFormatter.ofPattern("EEE d.MM", PL)
+private val rangeFmt = DateTimeFormatter.ofPattern("d.MM.yyyy", PL)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportScreen(
     data: ReportData?,
-    days: Int,
+    range: ReportRange,
     message: String?,
     onDays: (Int) -> Unit,
+    onRange: (LocalDate, LocalDate) -> Unit,
     onExport: (Uri) -> Unit,
     onBack: () -> Unit,
     onEditDay: (LocalDate) -> Unit,
@@ -106,6 +153,7 @@ fun ReportScreen(
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) onExport(uri)
     }
+    var picking by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -117,14 +165,36 @@ fun ReportScreen(
     ) {
         TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("‹ Wróć") }
         Text("Raport dla lekarza", style = MaterialTheme.typography.headlineSmall)
+        if (data != null && data.patientName.isNotBlank()) {
+            Text("Pacjent: ${data.patientName}", style = MaterialTheme.typography.titleMedium)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(3, 7).forEach { n ->
+            listOf(3, 7, 30).forEach { n ->
                 FilterChip(
-                    selected = days == n, onClick = { onDays(n) },
-                    label = { Text("Ostatnie $n dni") },
+                    selected = range.presetDays == n, onClick = { onDays(n) },
+                    label = { Text("$n dni") },
                     modifier = Modifier.heightIn(min = 44.dp),
                 )
             }
+            FilterChip(
+                selected = range.presetDays == null, onClick = { picking = true },
+                label = { Text("Wybierz daty…") },
+                modifier = Modifier.heightIn(min = 44.dp),
+            )
+        }
+        Text(
+            "${range.from.format(rangeFmt)} – ${range.to.format(rangeFmt)} (${range.days} dni)",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (picking) {
+            RangePickerDialog(
+                initial = range,
+                onPick = { a, b ->
+                    picking = false
+                    onRange(a, b)
+                },
+                onDismiss = { picking = false },
+            )
         }
         if (data == null) {
             Text("Wczytywanie…")
@@ -164,18 +234,19 @@ fun ReportScreen(
         Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Karta Hausera", style = MaterialTheme.typography.titleMedium)
-                Text("Dotknij dnia, aby go poprawić lub uzupełnić.", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Text("Dotknij dnia (z ostatnich 7), aby go poprawić lub uzupełnić.", style = MaterialTheme.typography.labelMedium, color = Muted)
                 val byDay = data.entries.groupBy { it.date }
                 generateSequence(data.from) { it.plusDays(1) }.takeWhile { !it.isAfter(data.to) }.forEach { day ->
                     val e = byDay[day.toString()].orEmpty().associate { it.slot to it.hauserState }
+                    val editable = !day.isBefore(LocalDate.now().minusDays(TodayViewModel.MAX_DAYS_BACK))
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClickLabel = "Popraw ten dzień") { onEditDay(day) }
+                            .clickable(enabled = editable, onClickLabel = "Popraw ten dzień") { onEditDay(day) }
                             .padding(vertical = 4.dp),
                     ) {
-                        Text(day.format(dayFmt) + "  ›", style = MaterialTheme.typography.labelMedium, color = Muted)
+                        Text(day.format(dayFmt) + if (editable) "  ›" else "", style = MaterialTheme.typography.labelMedium, color = Muted)
                         Row(Modifier.fillMaxWidth()) {
                             for (slot in 0 until Slots.PER_DAY) {
                                 Box(
@@ -196,7 +267,8 @@ fun ReportScreen(
         Text(
             "Dawki dodatkowe: ${data.extraDoses.size} · obracanie dłoni: ${data.tests.size} · stukanie: ${data.taps.size}" +
                 " · wstań i idź: ${data.motion.count { it.testType == "tug" }}" +
-                " · równowaga: ${data.motion.count { it.testType == "balance" }}",
+                " · równowaga: ${data.motion.count { it.testType == "balance" }}" +
+                " · wkłucia: ${data.infusionSites.size}",
             style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -221,5 +293,42 @@ private fun Kpi(title: String, hours: Double, share: Double, modifier: Modifier)
             Text(String.format(PL, "%.1f h", hours), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(String.format(PL, "%.0f%% czuwania", share * 100), style = MaterialTheme.typography.labelMedium, color = Muted)
         }
+    }
+}
+
+/** Kalendarz zakresu dat (Material 3). Daty w przyszłości są nieaktywne. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RangePickerDialog(initial: ReportRange, onPick: (LocalDate, LocalDate) -> Unit, onDismiss: () -> Unit) {
+    // DateRangePicker liczy dni jako północ UTC.
+    fun LocalDate.utcMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    fun Long.utcDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
+    val todayMillis = LocalDate.now().utcMillis()
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initial.from.utcMillis(),
+        initialSelectedEndDateMillis = initial.to.utcMillis(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMillis
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val a = state.selectedStartDateMillis ?: return@TextButton
+                    val b = state.selectedEndDateMillis ?: a
+                    onPick(a.utcDate(), b.utcDate())
+                },
+                enabled = state.selectedStartDateMillis != null,
+            ) { Text("Pokaż raport") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    ) {
+        DateRangePicker(
+            state = state,
+            title = { Text("Zakres raportu", modifier = Modifier.padding(start = 24.dp, top = 16.dp)) },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
