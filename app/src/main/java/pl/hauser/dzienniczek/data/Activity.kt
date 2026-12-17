@@ -33,6 +33,10 @@ data class ActivitySummary(
     val byState: Map<HauserState, StateActivity>,
     /** Średnie tętno w polach oznaczonych jako sen. */
     val sleepHeartRate: Double?,
+    /** Średnie tętno ze wszystkich pól z pomiarem – także bez wpisu w dzienniczku. */
+    val heartRateAll: Double? = null,
+    /** Liczba pól (po 30 min) z pomiarem tętna. */
+    val heartRateSlots: Int = 0,
 )
 
 object ActivityCalculator {
@@ -56,6 +60,8 @@ object ActivityCalculator {
             daysWithSteps = dailyTotals.size,
             byState = byState,
             sleepHeartRate = byState.getValue(HauserState.SLEEP).heartRateAvg,
+            heartRateAll = activity.heartRate.values.map { it.avg }.takeIf { it.isNotEmpty() }?.average(),
+            heartRateSlots = activity.heartRate.size,
         )
     }
 }

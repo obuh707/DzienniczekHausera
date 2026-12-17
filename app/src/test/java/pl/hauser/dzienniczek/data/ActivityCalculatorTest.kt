@@ -37,6 +37,9 @@ class ActivityCalculatorTest {
         assertNull(s.byState.getValue(HauserState.ON_TROUBLESOME_DYSK).stepsPer30Min)
         assertEquals(2000.0, s.stepsPerDay!!, 1e-9)
         assertEquals(1, s.daysWithSteps)
+        // Ogólna średnia tętna liczy też pola bez wpisu w dzienniczku.
+        assertEquals((56 + 58 + 80) / 3.0, s.heartRateAll!!, 1e-9)
+        assertEquals(3, s.heartRateSlots)
     }
 
     @Test

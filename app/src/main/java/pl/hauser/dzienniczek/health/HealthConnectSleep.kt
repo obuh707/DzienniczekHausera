@@ -6,6 +6,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
@@ -21,10 +22,27 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.reflect.KClass
 
 enum class HealthStatus { UNAVAILABLE, NEEDS_UPDATE, NEEDS_PERMISSION, READY }
 
 data class SleepData(val sessions: List<TimeInterval>, val awake: List<TimeInterval>)
+
+/** Co Health Connect faktycznie zawiera dla jednego rodzaju danych – do ekranu diagnostyki. */
+data class TypeDiagnostics(
+    val label: String,
+    val permissionGranted: Boolean,
+    /** null, gdy nie dało się odczytać (brak zgody albo błąd). */
+    val records: Int?,
+    /** Pojedyncze pomiary (dla tętna: liczba próbek w rekordach). */
+    val samples: Int?,
+    /** Aplikacje, które zapisały te dane (nazwy pakietów, np. com.mi.health). */
+    val sources: Set<String>,
+    val last: Instant?,
+    val error: String? = null,
+)
+
+data class HealthDiagnostics(val status: HealthStatus, val days: Long, val types: List<TypeDiagnostics>)
 
 /**
  * Odczyt danych z Health Connect – tam zapisuje je m.in. Mi Fitness (Redmi/Xiaomi), Samsung Health, Fitbit:
@@ -112,6 +130,61 @@ class HealthConnectSleep(private val context: Context) {
             day = day.plusDays(1)
         }
         return ActivityData(steps, hr)
+    }
+
+    /**
+     * Sprawdza, co jest w Health Connect z ostatnich [days] dni: zgody, liczba rekordów,
+     * które aplikacje je zapisały i kiedy był ostatni pomiar. Pozwala ustalić, czy brak tętna
+     * to sprawa zgody, Mi Fitness, czy naszej aplikacji.
+     */
+    suspend fun diagnose(days: Long = 7): HealthDiagnostics {
+        val st = status()
+        if (st == HealthStatus.UNAVAILABLE || st == HealthStatus.NEEDS_UPDATE) return HealthDiagnostics(st, days, emptyList())
+        val granted = runCatching { client().permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+        val to = Instant.now()
+        val from = to.minus(Duration.ofDays(days))
+        val filter = TimeRangeFilter.between(from, to)
+
+        suspend fun <T : Record> check(
+            label: String,
+            type: KClass<T>,
+            samplesOf: (T) -> Int,
+            endOf: (T) -> Instant,
+        ): TypeDiagnostics {
+            val ok = HealthPermission.getReadPermission(type) in granted
+            if (!ok) return TypeDiagnostics(label, false, null, null, emptySet(), null)
+            return try {
+                val all = ArrayList<T>()
+                var token: String? = null
+                var pages = 0
+                do {
+                    val r = client().readRecords(ReadRecordsRequest(type, filter, pageSize = 1000, pageToken = token))
+                    all += r.records
+                    token = r.pageToken
+                    pages++
+                } while (token != null && pages < 10)
+                TypeDiagnostics(
+                    label = label,
+                    permissionGranted = true,
+                    records = all.size,
+                    samples = all.sumOf(samplesOf),
+                    sources = all.map { it.metadata.dataOrigin.packageName }.toSet(),
+                    last = all.maxOfOrNull(endOf),
+                )
+            } catch (e: Exception) {
+                TypeDiagnostics(label, true, null, null, emptySet(), null, e.message ?: e.javaClass.simpleName)
+            }
+        }
+
+        return HealthDiagnostics(
+            status = if (PERMISSIONS.all { it in granted }) HealthStatus.READY else HealthStatus.NEEDS_PERMISSION,
+            days = days,
+            types = listOf(
+                check("Tętno", HeartRateRecord::class, { it.samples.size }, { it.endTime }),
+                check("Kroki", StepsRecord::class, { 1 }, { it.endTime }),
+                check("Sen", SleepSessionRecord::class, { 1 }, { it.endTime }),
+            ),
+        )
     }
 
     private fun client() = HealthConnectClient.getOrCreate(context)

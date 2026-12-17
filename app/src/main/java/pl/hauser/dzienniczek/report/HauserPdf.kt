@@ -470,6 +470,7 @@ object HauserPdf {
         }
         val extra = listOfNotNull(
             a.stepsPerDay?.let { String.format(PL, "Średnio %,.0f kroków/dobę (dni z danymi: %d)", it, a.daysWithSteps) },
+            a.heartRateAll?.let { String.format(PL, "tętno: śr. %.0f/min", it) },
             a.sleepHeartRate?.let { String.format(PL, "tętno w czasie snu: śr. %.0f/min", it) },
         ).joinToString(" · ")
         if (rows.isEmpty() && extra.isEmpty()) return

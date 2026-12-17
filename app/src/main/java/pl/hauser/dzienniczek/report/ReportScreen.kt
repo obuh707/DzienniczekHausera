@@ -183,6 +183,7 @@ fun ReportScreen(
     onEditDay: (LocalDate) -> Unit,
     activityStatus: ActivityStatus,
     onRequestActivity: () -> Unit,
+    onDiagnostics: () -> Unit,
 ) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) onExport(uri)
@@ -318,7 +319,7 @@ fun ReportScreen(
             }
         }
 
-        ActivityCard(data, activityStatus, onRequestActivity)
+        ActivityCard(data, activityStatus, onRequestActivity, onDiagnostics)
 
         Text(
             "Dawki dodatkowe: ${data.extraDoses.size} · obracanie dłoni: ${data.tests.size} · stukanie: ${data.taps.size}" +
@@ -393,7 +394,7 @@ private val StepsGray = Color(0xFF8D99A6)
 
 /** Kroki i tętno z zegarka w podziale na stany Hausera. */
 @Composable
-private fun ActivityCard(data: ReportData, status: ActivityStatus, onRequest: () -> Unit) {
+private fun ActivityCard(data: ReportData, status: ActivityStatus, onRequest: () -> Unit, onDiagnostics: () -> Unit) {
     when (status) {
         ActivityStatus.UNAVAILABLE -> Unit
         ActivityStatus.LOADING -> Text("Wczytywanie kroków i tętna z zegarka…", style = MaterialTheme.typography.bodyMedium, color = Muted)
@@ -405,10 +406,13 @@ private fun ActivityCard(data: ReportData, status: ActivityStatus, onRequest: ()
             "Kroki i tętno z zegarka pokazujemy dla okresów do ${ReportViewModel.MAX_ACTIVITY_DAYS} dni.",
             style = MaterialTheme.typography.bodyMedium, color = Muted,
         )
-        ActivityStatus.NO_DATA -> Text(
-            "Brak kroków i tętna w Health Connect w tym okresie. Sprawdź, czy Mi Fitness zapisuje te dane do Health Connect.",
-            style = MaterialTheme.typography.bodyMedium, color = Muted,
-        )
+        ActivityStatus.NO_DATA -> Column {
+            Text(
+                "Brak kroków i tętna w Health Connect w tym okresie. Sprawdź, czy Mi Fitness zapisuje te dane do Health Connect.",
+                style = MaterialTheme.typography.bodyMedium, color = Muted,
+            )
+            TextButton(onClick = onDiagnostics, modifier = Modifier.heightIn(min = 44.dp)) { Text("Diagnostyka Health Connect") }
+        }
         ActivityStatus.OK -> {
             val a = data.activitySummary ?: return
             Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
@@ -417,8 +421,18 @@ private fun ActivityCard(data: ReportData, status: ActivityStatus, onRequest: ()
                     a.stepsPerDay?.let {
                         Text(String.format(PL, "Średnio %,.0f kroków na dobę (dni z danymi: %d)", it, a.daysWithSteps), style = MaterialTheme.typography.bodyMedium)
                     }
+                    a.heartRateAll?.let {
+                        Text(String.format(PL, "Tętno: średnio %.0f/min (pól z pomiarem: %d)", it, a.heartRateSlots), style = MaterialTheme.typography.bodyMedium)
+                    }
                     a.sleepHeartRate?.let {
                         Text(String.format(PL, "Tętno w czasie snu: średnio %.0f/min", it), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (a.heartRateSlots == 0) {
+                        Text(
+                            "Brak danych o tętnie w Health Connect – sprawdź przyczynę w diagnostyce.",
+                            style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB4530F),
+                        )
+                        TextButton(onClick = onDiagnostics, modifier = Modifier.heightIn(min = 44.dp)) { Text("Diagnostyka Health Connect") }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         Text("Stan", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(2f))

@@ -31,7 +31,7 @@ import pl.hauser.dzienniczek.ui.theme.DiaryTheme
 import java.time.LocalDate
 
 /** Ekrany aplikacji – na razie bez biblioteki nawigacji, wystarczy prosty przełącznik. */
-private enum class Screen { TODAY, PUMP, INFUSIONS, TESTS, TAP, REPORT }
+private enum class Screen { TODAY, PUMP, INFUSIONS, TESTS, TAP, REPORT, HEALTH_DIAG }
 
 class MainActivity : ComponentActivity() {
 
@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
     private val infusionVm: InfusionViewModel by viewModels {
         viewModelFactory { initializer { InfusionViewModel(app.repository) } }
     }
+    private val diagVm: HealthDiagnosticsViewModel by viewModels {
+        viewModelFactory { initializer { HealthDiagnosticsViewModel(health) } }
+    }
     private val reportVm: ReportViewModel by viewModels {
         viewModelFactory { initializer { ReportViewModel(app.repository, health) } }
     }
@@ -64,7 +67,11 @@ class MainActivity : ComponentActivity() {
                 var screen by rememberSaveable { mutableStateOf(Screen.TODAY) }
                 BackHandler(enabled = screen != Screen.TODAY) {
                     if (screen == Screen.TAP) tapVm.reset()
-                    screen = if (screen == Screen.TAP) Screen.TESTS else Screen.TODAY
+                    screen = when (screen) {
+                        Screen.TAP -> Screen.TESTS
+                        Screen.HEALTH_DIAG -> Screen.REPORT
+                        else -> Screen.TODAY
+                    }
                 }
                 val todayUi by vm.ui.collectAsStateWithLifecycle()
                 BackHandler(enabled = screen == Screen.TODAY && todayUi?.isToday == false) { vm.backToToday() }
@@ -72,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 val healthLauncher = rememberLauncherForActivityResult(HealthConnectSleep.permissionContract()) {
                     vm.refreshSleep(manual = true)
                     reportVm.load()
+                    if (screen == Screen.HEALTH_DIAG) diagVm.run()
                 }
 
                 when (screen) {
@@ -123,6 +131,19 @@ class MainActivity : ComponentActivity() {
                                 onBack = { screen = Screen.TODAY },
                             )
                         }
+                    }
+
+                    Screen.HEALTH_DIAG -> {
+                        val result by diagVm.result.collectAsStateWithLifecycle()
+                        HealthDiagnosticsScreen(
+                            result = result,
+                            onRefresh = diagVm::run,
+                            onGrant = { healthLauncher.launch(HealthConnectSleep.PERMISSIONS + HealthConnectSleep.ACTIVITY_PERMISSIONS) },
+                            onBack = {
+                                reportVm.load()
+                                screen = Screen.REPORT
+                            },
+                        )
                     }
 
                     Screen.INFUSIONS -> {
@@ -197,6 +218,10 @@ class MainActivity : ComponentActivity() {
                             activityStatus = activityStatus,
                             onRequestActivity = {
                                 healthLauncher.launch(HealthConnectSleep.PERMISSIONS + HealthConnectSleep.ACTIVITY_PERMISSIONS)
+                            },
+                            onDiagnostics = {
+                                diagVm.run()
+                                screen = Screen.HEALTH_DIAG
                             },
                         )
                     }
