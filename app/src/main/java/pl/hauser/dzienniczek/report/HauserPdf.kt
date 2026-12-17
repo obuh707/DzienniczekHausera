@@ -17,6 +17,7 @@ import pl.hauser.dzienniczek.data.balance
 import pl.hauser.dzienniczek.data.tug
 import pl.hauser.dzienniczek.data.PumpProfile
 import pl.hauser.dzienniczek.data.ReportData
+import pl.hauser.dzienniczek.data.SlotRef
 import pl.hauser.dzienniczek.data.Slots
 import pl.hauser.dzienniczek.data.hauserState
 import pl.hauser.dzienniczek.data.toMetrics
@@ -72,6 +73,7 @@ object HauserPdf {
             header(pager, data)
             grid(pager, data)
             summary(pager, data)
+            activity(pager, data)
             pump(pager, data)
             infusions(pager, data)
             tests(pager, data)
@@ -163,6 +165,11 @@ object HauserPdf {
         val x0 = M + labelW
         val line = Paint().apply { color = 0xFFC9D1DB.toInt(); strokeWidth = 0.5f; style = Paint.Style.STROKE }
         val doseMark = fill(Color.BLACK)
+        // Kroki z zegarka: słupki pod każdym dniem, skala wspólna dla okresu.
+        val steps = d.activity?.steps.orEmpty()
+        val stepsH = if (steps.isEmpty()) 0f else 9f
+        val maxSteps = (steps.values.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
+        val stepsPaint = fill(0xFF8D99A6.toInt())
 
         // Godziny nad siatką – powtarzane na każdej stronie, gdy raport obejmuje wiele dni.
         fun hoursHeader() {
@@ -174,7 +181,7 @@ object HauserPdf {
         p.ensure(13 + rowH * minOf(days.size, 3))
         hoursHeader()
         for (day in days) {
-            if (p.y + rowH > H - M - 14) {
+            if (p.y + rowH + stepsH > H - M - 14) {
                 p.newPage()
                 hoursHeader()
             }
@@ -201,7 +208,16 @@ object HauserPdf {
                 }
                 c.drawPath(path, doseMark)
             }
-            p.y += rowH + 3
+            if (stepsH > 0) {
+                val base = p.y + rowH + stepsH
+                for (slot in 0 until Slots.PER_DAY) {
+                    val v = steps[SlotRef(day, slot)] ?: continue
+                    val h = (v / maxSteps).coerceIn(0f, 1f) * (stepsH - 1)
+                    val x = x0 + slot * cellW
+                    c.drawRect(x + 0.5f, base - h, x + cellW - 0.5f, base, stepsPaint)
+                }
+            }
+            p.y += rowH + stepsH + 3
         }
         p.ensure(30)
         val c = p.canvas
@@ -214,7 +230,7 @@ object HauserPdf {
             c.drawText(label, x + 14, p.y + 8.5f, text(8f))
             x += 22 + text(8f).measureText(label)
         }
-        c.drawText("▼ = dawka dodatkowa", x, p.y + 8.5f, text(8f))
+        c.drawText("▼ = dawka dodatkowa" + if (stepsH > 0) "   szare słupki = kroki z zegarka" else "", x, p.y + 8.5f, text(8f))
         p.y += 24
     }
 
@@ -435,6 +451,34 @@ object HauserPdf {
             floatArrayOf(M, M + 90, M + 260),
             rows,
             "Wpisy pacjenta: data i miejsce każdego wkłucia.",
+        )
+    }
+
+    private fun activity(p: Pager, d: ReportData) {
+        val a = d.activitySummary ?: return
+        val rows = HauserState.entries.filter { it.isAwake }.mapNotNull { st ->
+            val v = a.byState.getValue(st)
+            if (v.stepsPer30Min == null && v.heartRateAvg == null) {
+                null
+            } else {
+                listOf(
+                    st.label,
+                    v.stepsPer30Min?.let { String.format(PL, "%.0f", it) } ?: "—",
+                    v.heartRateAvg?.let { String.format(PL, "%.0f", it) } ?: "—",
+                )
+            }
+        }
+        val extra = listOfNotNull(
+            a.stepsPerDay?.let { String.format(PL, "Średnio %,.0f kroków/dobę (dni z danymi: %d)", it, a.daysWithSteps) },
+            a.sleepHeartRate?.let { String.format(PL, "tętno w czasie snu: śr. %.0f/min", it) },
+        ).joinToString(" · ")
+        if (rows.isEmpty() && extra.isEmpty()) return
+        table(
+            p, "Aktywność z zegarka (Health Connect)",
+            listOf("stan", "kroki / 30 min", "tętno śr. /min"),
+            floatArrayOf(M, M + 220, M + 320),
+            rows,
+            extra.ifEmpty { "Średnie z pól oznaczonych danym stanem." },
         )
     }
 }

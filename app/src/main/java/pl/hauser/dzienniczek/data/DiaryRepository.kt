@@ -250,4 +250,8 @@ data class ReportData(
     val motion: List<MotionResult> = emptyList(),
     val motionBaseline: List<MotionResult> = emptyList(),
     val infusionSites: List<InfusionSite> = emptyList(),
-)
+    /** Kroki i tętno z Health Connect; null = niedostępne (brak zgody, za długi okres). */
+    val activity: ActivityData? = null,
+) {
+    val activitySummary: ActivitySummary? by lazy { activity?.let { ActivityCalculator.summarize(entries, it) } }
+}

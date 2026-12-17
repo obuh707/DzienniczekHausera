@@ -63,6 +63,13 @@ Testy ruchowe › **Stukanie palcem**: wybór ręki, odliczanie, 10 s stukania n
 - **Imię i nazwisko pacjenta**: na górze ekranu „Dziś” (dotknij, aby wpisać lub zmienić). Trafia do nagłówka raportu i PDF.
 - **Wkłucia pompy**: na karcie pompy przycisk **Wkłucia** – data, godzina i miejsce każdego wkłucia (gotowe miejsca albo własne), z uwagami. Karta pompy pokazuje ostatnie wkłucie i ile dni temu było. Wkłucia z wybranego okresu są w raporcie i PDF.
 
+### Kroki i tętno z zegarka (Health Connect)
+W raporcie przycisk **„Dodaj kroki i tętno z zegarka”** prosi o zgodę na odczyt kroków i tętna. Potem raport (dla okresów do 31 dni) pokazuje:
+- szare słupki kroków pod każdym dniem karty Hausera (co 30 minut),
+- średnią liczbę kroków na dobę i średnie tętno w czasie snu,
+- średnio kroków na 30 minut i średnie tętno w każdym stanie (OFF, ON, ON z dyskinezami).
+Dane są tylko czytane z Health Connect przy otwarciu raportu – aplikacja ich nie kopiuje do swojej bazy.
+
 ### Raport i PDF
 **Raport** (3, 7, 30 dni albo dowolny zakres dat z kalendarza, do roku): czas OFF i ON z kłopotliwymi dyskinezami (godz./dobę i % czuwania), dobry czas ON, karta Hausera, liczba dawek dodatkowych i testów. **Zapisz PDF** tworzy kartę A4 w poziomie: kolory **i litery** (czytelne po druku czarno-białym), dawki dodatkowe, ustawienia i zmiany profilu pompy, tabela testów z % normy.
 

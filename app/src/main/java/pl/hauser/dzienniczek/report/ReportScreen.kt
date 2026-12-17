@@ -27,6 +27,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.Alignment
+import pl.hauser.dzienniczek.data.SlotRef
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +57,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.hauser.dzienniczek.data.DiaryRepository
+import pl.hauser.dzienniczek.health.HealthConnectSleep
+import pl.hauser.dzienniczek.health.HealthStatus
+import java.time.ZoneId
 import pl.hauser.dzienniczek.data.HauserState
 import pl.hauser.dzienniczek.data.ReportData
 import pl.hauser.dzienniczek.data.Slots
@@ -69,7 +77,13 @@ data class ReportRange(val from: LocalDate, val to: LocalDate, val presetDays: I
     val days: Long get() = ChronoUnit.DAYS.between(from, to) + 1
 }
 
-class ReportViewModel(private val repo: DiaryRepository) : ViewModel() {
+/** Stan danych z zegarka w raporcie. */
+enum class ActivityStatus { LOADING, OK, NO_DATA, NEEDS_PERMISSION, UNAVAILABLE, TOO_LONG }
+
+class ReportViewModel(private val repo: DiaryRepository, private val health: HealthConnectSleep) : ViewModel() {
+    private val _activityStatus = MutableStateFlow(ActivityStatus.LOADING)
+    val activityStatus: StateFlow<ActivityStatus> = _activityStatus
+
     private val _range = MutableStateFlow(preset(3))
     val range: StateFlow<ReportRange> = _range
 
@@ -108,7 +122,22 @@ class ReportViewModel(private val repo: DiaryRepository) : ViewModel() {
             // Szybkie wybory („ostatnie N dni”) zawsze liczymy od dziś – także po północy.
             val current = r.presetDays?.let { preset(it) } ?: r
             _range.value = current
-            _data.value = repo.reportData(current.from, current.to)
+            val base = repo.reportData(current.from, current.to)
+            _data.value = base
+            // Kroki i tętno z Health Connect – doczytywane po pokazaniu dzienniczka.
+            _activityStatus.value = ActivityStatus.LOADING
+            val status = when {
+                health.status() == HealthStatus.UNAVAILABLE || health.status() == HealthStatus.NEEDS_UPDATE -> ActivityStatus.UNAVAILABLE
+                runCatching { health.grantedActivity() }.getOrDefault(emptySet()).isEmpty() -> ActivityStatus.NEEDS_PERMISSION
+                current.days > MAX_ACTIVITY_DAYS -> ActivityStatus.TOO_LONG
+                else -> {
+                    val zone = ZoneId.systemDefault()
+                    val activity = runCatching { health.readActivity(current.from, current.to, zone) }.getOrNull()
+                    if (activity != null && _range.value == current) _data.value = base.copy(activity = activity)
+                    if (activity == null || activity.isEmpty) ActivityStatus.NO_DATA else ActivityStatus.OK
+                }
+            }
+            if (_range.value == current) _activityStatus.value = status
         }
     }
 
@@ -119,6 +148,9 @@ class ReportViewModel(private val repo: DiaryRepository) : ViewModel() {
 
     companion object {
         const val MAX_DAYS = 366L
+
+        /** Health Connect udostępnia zwykle ok. 30 dni wstecz od pierwszej zgody; dłużej czytać nie ma sensu. */
+        const val MAX_ACTIVITY_DAYS = 31L
     }
 
     fun exportPdf(context: Context, uri: Uri) {
@@ -149,6 +181,8 @@ fun ReportScreen(
     onExport: (Uri) -> Unit,
     onBack: () -> Unit,
     onEditDay: (LocalDate) -> Unit,
+    activityStatus: ActivityStatus,
+    onRequestActivity: () -> Unit,
 ) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) onExport(uri)
@@ -236,6 +270,9 @@ fun ReportScreen(
                 Text("Karta Hausera", style = MaterialTheme.typography.titleMedium)
                 Text("Dotknij dnia (z ostatnich 7), aby go poprawić lub uzupełnić.", style = MaterialTheme.typography.labelMedium, color = Muted)
                 val byDay = data.entries.groupBy { it.date }
+                // Kroki z zegarka jako małe słupki pod każdym dniem (skala wspólna dla całego okresu).
+                val steps = data.activity?.steps.orEmpty()
+                val maxSteps = (steps.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
                 generateSequence(data.from) { it.plusDays(1) }.takeWhile { !it.isAfter(data.to) }.forEach { day ->
                     val e = byDay[day.toString()].orEmpty().associate { it.slot to it.hauserState }
                     val editable = !day.isBefore(LocalDate.now().minusDays(TodayViewModel.MAX_DAYS_BACK))
@@ -258,11 +295,30 @@ fun ReportScreen(
                                 )
                             }
                         }
+                        if (steps.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.Bottom) {
+                                for (slot in 0 until Slots.PER_DAY) {
+                                    val v = steps[SlotRef(day, slot)] ?: 0L
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight((v.toFloat() / maxSteps).coerceIn(0f, 1f))
+                                            .padding(horizontal = 0.5.dp)
+                                            .background(StepsGray),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                Text("0:00 → 24:00", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Text(
+                    "0:00 → 24:00" + if (steps.isNotEmpty()) " · szare słupki = kroki z zegarka" else "",
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
             }
         }
+
+        ActivityCard(data, activityStatus, onRequestActivity)
 
         Text(
             "Dawki dodatkowe: ${data.extraDoses.size} · obracanie dłoni: ${data.tests.size} · stukanie: ${data.taps.size}" +
@@ -330,5 +386,63 @@ private fun RangePickerDialog(initial: ReportRange, onPick: (LocalDate, LocalDat
             title = { Text("Zakres raportu", modifier = Modifier.padding(start = 24.dp, top = 16.dp)) },
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+private val StepsGray = Color(0xFF8D99A6)
+
+/** Kroki i tętno z zegarka w podziale na stany Hausera. */
+@Composable
+private fun ActivityCard(data: ReportData, status: ActivityStatus, onRequest: () -> Unit) {
+    when (status) {
+        ActivityStatus.UNAVAILABLE -> Unit
+        ActivityStatus.LOADING -> Text("Wczytywanie kroków i tętna z zegarka…", style = MaterialTheme.typography.bodyMedium, color = Muted)
+        ActivityStatus.NEEDS_PERMISSION -> OutlinedButton(
+            onClick = onRequest,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text("Dodaj kroki i tętno z zegarka (Health Connect)") }
+        ActivityStatus.TOO_LONG -> Text(
+            "Kroki i tętno z zegarka pokazujemy dla okresów do ${ReportViewModel.MAX_ACTIVITY_DAYS} dni.",
+            style = MaterialTheme.typography.bodyMedium, color = Muted,
+        )
+        ActivityStatus.NO_DATA -> Text(
+            "Brak kroków i tętna w Health Connect w tym okresie. Sprawdź, czy Mi Fitness zapisuje te dane do Health Connect.",
+            style = MaterialTheme.typography.bodyMedium, color = Muted,
+        )
+        ActivityStatus.OK -> {
+            val a = data.activitySummary ?: return
+            Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Aktywność z zegarka", style = MaterialTheme.typography.titleMedium)
+                    a.stepsPerDay?.let {
+                        Text(String.format(PL, "Średnio %,.0f kroków na dobę (dni z danymi: %d)", it, a.daysWithSteps), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    a.sleepHeartRate?.let {
+                        Text(String.format(PL, "Tętno w czasie snu: średnio %.0f/min", it), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Text("Stan", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(2f))
+                        Text("kroki / 30 min", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(1f))
+                        Text("tętno", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(0.7f))
+                    }
+                    HauserState.entries.filter { it.isAwake }.forEach { st ->
+                        val v = a.byState.getValue(st)
+                        if (v.stepsPer30Min == null && v.heartRateAvg == null) return@forEach
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(2f), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(st.color))
+                                Text(" ${st.label}", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Text(v.stepsPer30Min?.let { String.format(PL, "%.0f", it) } ?: "—", modifier = Modifier.weight(1f))
+                            Text(v.heartRateAvg?.let { String.format(PL, "%.0f", it) } ?: "—", modifier = Modifier.weight(0.7f))
+                        }
+                    }
+                    Text(
+                        "Średnie z pól dzienniczka oznaczonych danym stanem. Dane z Health Connect (np. Mi Fitness).",
+                        style = MaterialTheme.typography.labelMedium, color = Muted,
+                    )
+                }
+            }
+        }
     }
 }

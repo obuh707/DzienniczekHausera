@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { InfusionViewModel(app.repository) } }
     }
     private val reportVm: ReportViewModel by viewModels {
-        viewModelFactory { initializer { ReportViewModel(app.repository) } }
+        viewModelFactory { initializer { ReportViewModel(app.repository, health) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
                 val healthLauncher = rememberLauncherForActivityResult(HealthConnectSleep.permissionContract()) {
                     vm.refreshSleep(manual = true)
+                    reportVm.load()
                 }
 
                 when (screen) {
@@ -179,6 +180,7 @@ class MainActivity : ComponentActivity() {
                         val data by reportVm.data.collectAsStateWithLifecycle()
                         val range by reportVm.range.collectAsStateWithLifecycle()
                         val message by reportVm.message.collectAsStateWithLifecycle()
+                        val activityStatus by reportVm.activityStatus.collectAsStateWithLifecycle()
                         val context = LocalContext.current
                         ReportScreen(
                             data = data,
@@ -191,6 +193,10 @@ class MainActivity : ComponentActivity() {
                             onEditDay = { day ->
                                 vm.goToDate(day)
                                 screen = Screen.TODAY
+                            },
+                            activityStatus = activityStatus,
+                            onRequestActivity = {
+                                healthLauncher.launch(HealthConnectSleep.PERMISSIONS + HealthConnectSleep.ACTIVITY_PERMISSIONS)
                             },
                         )
                     }
