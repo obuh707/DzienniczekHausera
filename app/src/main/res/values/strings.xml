@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Dzienniczek Hausera</string>
+    <string name="app_name">Dzienniczek stanów on-off</string>
     <string name="channel_reminders">Przypomnienia o wpisie</string>
     <string name="channel_reminders_desc">Co 30 minut pytanie o aktualny stan</string>
     <string name="reminder_title">Jak się czujesz? (%1$s)</string>

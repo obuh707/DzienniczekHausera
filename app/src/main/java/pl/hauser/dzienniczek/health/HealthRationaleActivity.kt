@@ -32,7 +32,7 @@ class HealthRationaleActivity : ComponentActivity() {
                     ) {
                         Text("Dostęp do danych o śnie", style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "Dzienniczek Hausera odczytuje z Health Connect sesje snu, kroki i tętno " +
+                            "Dzienniczek stanów on-off odczytuje z Health Connect sesje snu, kroki i tętno " +
                                 "(np. zapisane przez aplikację zegarka). Sen służy do propozycji pól „Sen” " +
                                 "w dzienniczku – każdą zatwierdzasz sam. Kroki i tętno pokazujemy w raporcie " +
                                 "obok stanów ON/OFF.",

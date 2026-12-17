@@ -1,4 +1,4 @@
-# Dzienniczek Hausera – aplikacja na Androida
+# Dzienniczek stanów on-off – aplikacja na Androida
 
 [![Build APK](https://github.com/obuh707/DzienniczekHausera/actions/workflows/build.yml/badge.svg)](https://github.com/obuh707/DzienniczekHausera/actions/workflows/build.yml)
 

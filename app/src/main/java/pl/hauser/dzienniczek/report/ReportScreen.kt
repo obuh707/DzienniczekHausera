@@ -329,7 +329,7 @@ fun ReportScreen(
         )
 
         Button(
-            onClick = { launcher.launch("dzienniczek-hausera_${data.from}_${data.to}.pdf") },
+            onClick = { launcher.launch("dzienniczek-on-off_${data.from}_${data.to}.pdf") },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             shape = RoundedCornerShape(14.dp),
         ) { Text("Zapisz PDF (karta Hausera)", style = MaterialTheme.typography.titleMedium) }

@@ -115,7 +115,7 @@ object HauserPdf {
 
         private fun finishPage(p: PdfDocument.Page) {
             p.canvas.drawText(
-                "Dzienniczek Hausera · strona $number · aplikacja zapisuje dane pacjenta, nie stawia diagnozy",
+                "Dzienniczek stanów on-off · strona $number · aplikacja zapisuje dane pacjenta, nie stawia diagnozy",
                 M, H - M + 6, text(7f, Color.GRAY),
             )
             doc.finishPage(p)
@@ -139,7 +139,7 @@ object HauserPdf {
 
     private fun header(p: Pager, d: ReportData) {
         val days = ChronoUnit.DAYS.between(d.from, d.to) + 1
-        p.canvas.drawText("Dzienniczek Hausera", M, p.y + 16, text(18f, bold = true))
+        p.canvas.drawText("Dzienniczek stanów on-off", M, p.y + 16, text(18f, bold = true))
         if (d.patientName.isNotBlank()) {
             val t = text(14f, bold = true)
             t.textAlign = Paint.Align.RIGHT
