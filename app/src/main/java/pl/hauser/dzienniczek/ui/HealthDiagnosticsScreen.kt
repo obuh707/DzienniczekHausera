@@ -138,7 +138,11 @@ private fun TypeCard(t: TypeDiagnostics) {
                         Text("Rekordów: $it", style = MaterialTheme.typography.bodyMedium)
                     }
                     t.last?.let {
-                        Text("Ostatni: " + it.atZone(ZoneId.systemDefault()).format(lastFmt), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            (if (t.records == null) "Ostatnie dane (godzina): " else "Ostatni: ") +
+                                it.atZone(ZoneId.systemDefault()).format(lastFmt),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                     if (t.sources.isNotEmpty()) {
                         Text("Źródło: " + t.sources.joinToString { sourceName(it) }, style = MaterialTheme.typography.bodyMedium, color = Muted)

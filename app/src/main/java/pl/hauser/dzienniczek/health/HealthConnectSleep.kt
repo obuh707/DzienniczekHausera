@@ -193,7 +193,9 @@ class HealthConnectSleep(private val context: Context) {
                     total = total,
                 )
             } catch (e: Exception) {
-                TypeDiagnostics(label, true, null, null, aggSources, null, e.message ?: e.javaClass.simpleName, total)
+                // Rekordów nie da się odczytać – godzinę ostatnich danych bierzemy z agregacji godzinowej.
+                val last = metric?.let { lastHourWithData(it) }
+                TypeDiagnostics(label, true, null, null, aggSources, last, e.message ?: e.javaClass.simpleName, total)
             }
         }
 
@@ -207,6 +209,18 @@ class HealthConnectSleep(private val context: Context) {
             ),
         )
     }
+
+    /** Koniec ostatniej godziny (z ostatnich 48 h), w której Health Connect ma dane danego rodzaju. */
+    private suspend fun lastHourWithData(metric: AggregateMetric<Long>): Instant? = runCatching {
+        val to = Instant.now()
+        client().aggregateGroupByDuration(
+            AggregateGroupByDurationRequest(
+                metrics = setOf(metric),
+                timeRangeFilter = TimeRangeFilter.between(to.minus(Duration.ofHours(48)), to),
+                timeRangeSlicer = Duration.ofHours(1),
+            ),
+        ).filter { (it.result[metric] ?: 0L) > 0 }.maxOfOrNull { it.endTime }
+    }.getOrNull()
 
     private fun client() = HealthConnectClient.getOrCreate(context)
 
