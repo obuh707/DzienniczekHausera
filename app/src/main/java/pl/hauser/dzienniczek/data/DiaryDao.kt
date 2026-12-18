@@ -107,4 +107,25 @@ interface DiaryDao {
 
     @Query("SELECT * FROM infusion_sites WHERE at BETWEEN :from AND :to ORDER BY at")
     suspend fun infusionSitesBetween(from: Long, to: Long): List<InfusionSite>
+
+    @Insert
+    suspend fun insertMedication(m: Medication): Long
+
+    @Query("UPDATE medications SET active = 0 WHERE id = :id")
+    suspend fun deactivateMedication(id: Long)
+
+    @Query("SELECT * FROM medications WHERE active = 1 ORDER BY name COLLATE NOCASE")
+    fun observeMedications(): Flow<List<Medication>>
+
+    @Insert
+    suspend fun insertIntake(i: MedicationIntake): Long
+
+    @Query("DELETE FROM medication_intakes WHERE id = :id")
+    suspend fun deleteIntake(id: Long)
+
+    @Query("SELECT * FROM medication_intakes WHERE at BETWEEN :from AND :to ORDER BY at")
+    fun observeIntakes(from: Long, to: Long): Flow<List<MedicationIntake>>
+
+    @Query("SELECT * FROM medication_intakes WHERE at BETWEEN :from AND :to ORDER BY at")
+    suspend fun intakesBetween(from: Long, to: Long): List<MedicationIntake>
 }

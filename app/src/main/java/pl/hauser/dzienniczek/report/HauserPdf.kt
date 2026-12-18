@@ -76,6 +76,7 @@ object HauserPdf {
             activity(pager, data)
             pump(pager, data)
             infusions(pager, data)
+            medications(pager, data)
             tests(pager, data)
             taps(pager, data)
             tug(pager, data)
@@ -161,6 +162,9 @@ object HauserPdf {
         val byDay = d.entries.groupBy { it.date }
         val zone = ZoneId.systemDefault()
         val dosesByDay = d.extraDoses.groupBy { Instant.ofEpochMilli(it.takenAt).atZone(zone).toLocalDate() }
+        val medsByDay = d.intakes.groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }
+        val medPaint = fill(0xFF2F7D45.toInt())
+        val medRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 1f }
 
         val x0 = M + labelW
         val line = Paint().apply { color = 0xFFC9D1DB.toInt(); strokeWidth = 0.5f; style = Paint.Style.STROKE }
@@ -208,6 +212,13 @@ object HauserPdf {
                 }
                 c.drawPath(path, doseMark)
             }
+            // Leki z listy: zielona kropka przy dolnej krawędzi pola, w którym przyjęto lek.
+            medsByDay[day].orEmpty().forEach { m ->
+                val t = Instant.ofEpochMilli(m.at).atZone(zone).toLocalTime()
+                val x = x0 + (t.hour * 60 + t.minute) / 30f * cellW
+                c.drawCircle(x, p.y + rowH - 3f, 3f, medPaint)
+                c.drawCircle(x, p.y + rowH - 3f, 3f, medRing)
+            }
             if (stepsH > 0) {
                 val base = p.y + rowH + stepsH
                 for (slot in 0 until Slots.PER_DAY) {
@@ -230,7 +241,12 @@ object HauserPdf {
             c.drawText(label, x + 14, p.y + 8.5f, text(8f))
             x += 22 + text(8f).measureText(label)
         }
-        c.drawText("▼ = dawka dodatkowa" + if (stepsH > 0) "   szare słupki = kroki z zegarka" else "", x, p.y + 8.5f, text(8f))
+        c.drawText(
+            "▼ = dawka dodatkowa" +
+                (if (d.intakes.isNotEmpty()) "   ● (zielona) = lek z listy" else "") +
+                (if (stepsH > 0) "   szare słupki = kroki z zegarka" else ""),
+            x, p.y + 8.5f, text(8f),
+        )
         p.y += 24
     }
 
@@ -480,6 +496,24 @@ object HauserPdf {
             floatArrayOf(M, M + 220, M + 320),
             rows,
             extra.ifEmpty { "Średnie z pól oznaczonych danym stanem." },
+        )
+    }
+
+    private fun medications(p: Pager, d: ReportData) {
+        val zone = ZoneId.systemDefault()
+        val rows = d.intakes.map { i ->
+            listOf(
+                LocalDateTime.ofInstant(Instant.ofEpochMilli(i.at), zone).format(timeFmt),
+                i.name,
+                i.dose,
+            )
+        }
+        table(
+            p, "Leki przyjęte (poza pompą)",
+            listOf("kiedy", "lek", "dawka"),
+            floatArrayOf(M, M + 90, M + 300),
+            rows,
+            "Wpisy pacjenta z listy leków; na karcie Hausera oznaczone zieloną kropką.",
         )
     }
 }

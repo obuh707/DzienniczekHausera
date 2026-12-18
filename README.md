@@ -70,6 +70,11 @@ W raporcie przycisk **„Dodaj kroki i tętno z zegarka”** prosi o zgodę na o
 - średnio kroków na 30 minut i średnie tętno w każdym stanie (OFF, ON, ON z dyskinezami).
 Dane są tylko czytane z Health Connect przy otwarciu raportu – aplikacja ich nie kopiuje do swojej bazy.
 
+### Leki (poza pompą)
+- **Lista leków**: karta „Leki” na ekranie „Dziś” › **Lista leków** – nazwa i typowa dawka (np. Madopar HBS 125 mg).
+- **Przyjęcie**: dotknij leku na karcie „Leki”, potwierdź godzinę (domyślnie teraz) i dawkę. Działa też przy uzupełnianiu wcześniejszego dnia. Błędny wpis można usunąć.
+- **Raport i PDF**: zielona kropka na karcie Hausera w polu, w którym przyjęto lek, oraz tabela „Leki przyjęte”.
+
 ### Raport i PDF
 **Raport** (3, 7, 30 dni albo dowolny zakres dat z kalendarza, do roku): czas OFF i ON z kłopotliwymi dyskinezami (godz./dobę i % czuwania), dobry czas ON, karta Hausera, liczba dawek dodatkowych i testów. **Zapisz PDF** tworzy kartę A4 w poziomie: kolory **i litery** (czytelne po druku czarno-białym), dawki dodatkowe, ustawienia i zmiany profilu pompy, tabela testów z % normy.
 

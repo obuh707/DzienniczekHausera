@@ -36,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import pl.hauser.dzienniczek.data.InfusionSite
+import pl.hauser.dzienniczek.data.Medication
+import pl.hauser.dzienniczek.data.MedicationIntake
 import pl.hauser.dzienniczek.data.PatientStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +98,11 @@ fun TodayScreen(
     onPatientName: (String) -> Unit,
     lastInfusion: InfusionSite?,
     onOpenInfusions: () -> Unit,
+    medications: List<Medication>,
+    intakes: List<MedicationIntake>,
+    onRecordIntake: (Medication, String, Long) -> Unit,
+    onDeleteIntake: (Long) -> Unit,
+    onOpenMedications: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -130,6 +137,15 @@ fun TodayScreen(
         }
         StateCard(state, onPick, onClear)
         TimelineCard(state, onSelectSlot)
+        MedicationCard(
+            date = state.date,
+            isToday = state.isToday,
+            medications = medications,
+            intakes = intakes,
+            onRecord = onRecordIntake,
+            onDeleteIntake = onDeleteIntake,
+            onOpenList = onOpenMedications,
+        )
     }
 }
 

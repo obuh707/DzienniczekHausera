@@ -206,6 +206,24 @@ class DiaryRepository(
 
     suspend fun deleteInfusionSite(id: Long) = dao.deleteInfusionSite(id)
 
+    // --- Leki (lista i przyjęcia) ---
+
+    fun observeMedications(): Flow<List<Medication>> = dao.observeMedications()
+
+    suspend fun addMedication(name: String, dose: String) {
+        dao.insertMedication(Medication(name = name.trim(), dose = dose.trim()))
+    }
+
+    suspend fun removeMedication(id: Long) = dao.deactivateMedication(id)
+
+    suspend fun recordIntake(med: Medication, dose: String, at: Long) {
+        dao.insertIntake(MedicationIntake(medicationId = med.id, name = med.name, dose = dose.trim(), at = at))
+    }
+
+    suspend fun deleteIntake(id: Long) = dao.deleteIntake(id)
+
+    fun observeIntakes(date: LocalDate): Flow<List<MedicationIntake>> = dao.observeIntakes(startMillis(date), endMillis(date))
+
     // --- Dane do raportu ---
 
     suspend fun reportData(from: LocalDate, to: LocalDate): ReportData {
@@ -226,6 +244,7 @@ class DiaryRepository(
             motion = dao.motionResultsBetween(startMillis(from), endMillis(to)),
             motionBaseline = dao.motionBaseline(),
             infusionSites = dao.infusionSitesBetween(startMillis(from), endMillis(to)),
+            intakes = dao.intakesBetween(startMillis(from), endMillis(to)),
         )
     }
 
@@ -250,6 +269,7 @@ data class ReportData(
     val motion: List<MotionResult> = emptyList(),
     val motionBaseline: List<MotionResult> = emptyList(),
     val infusionSites: List<InfusionSite> = emptyList(),
+    val intakes: List<MedicationIntake> = emptyList(),
     /** Kroki i tętno z Health Connect; null = niedostępne (brak zgody, za długi okres). */
     val activity: ActivityData? = null,
 ) {

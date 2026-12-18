@@ -128,3 +128,28 @@ data class InfusionSite(
     val site: String,
     val note: String = "",
 )
+
+/** Lek z listy pacjenta (np. tabletki obok pompy). Usunięty z listy = [active] false, żeby historia przyjęć została. */
+@Entity(tableName = "medications")
+data class Medication(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** Typowa dawka, np. „125 mg” albo „1 tabl.”. */
+    val dose: String,
+    val active: Boolean = true,
+)
+
+/** Przyjęcie leku. Nazwa i dawka zapisane wprost – raport zostaje poprawny po zmianie listy leków. */
+@Entity(tableName = "medication_intakes")
+data class MedicationIntake(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val medicationId: Long,
+    val name: String,
+    val dose: String,
+    /** Chwila przyjęcia (epoch millis). */
+    val at: Long,
+)
+
+/** „Madopar 125 mg” – poza klasą encji, żeby Room nie brał tego za kolumnę. */
+val MedicationIntake.label: String get() = if (dose.isBlank()) name else "$name $dose"
+val Medication.label: String get() = if (dose.isBlank()) name else "$name $dose"

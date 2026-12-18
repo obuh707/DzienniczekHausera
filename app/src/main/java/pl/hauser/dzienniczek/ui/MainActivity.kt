@@ -31,7 +31,7 @@ import pl.hauser.dzienniczek.ui.theme.DiaryTheme
 import java.time.LocalDate
 
 /** Ekrany aplikacji – na razie bez biblioteki nawigacji, wystarczy prosty przełącznik. */
-private enum class Screen { TODAY, PUMP, INFUSIONS, TESTS, TAP, REPORT, HEALTH_DIAG }
+private enum class Screen { TODAY, PUMP, INFUSIONS, MEDICATIONS, TESTS, TAP, REPORT, HEALTH_DIAG }
 
 class MainActivity : ComponentActivity() {
 
@@ -49,6 +49,9 @@ class MainActivity : ComponentActivity() {
     }
     private val infusionVm: InfusionViewModel by viewModels {
         viewModelFactory { initializer { InfusionViewModel(app.repository) } }
+    }
+    private val medsVm: MedicationsViewModel by viewModels {
+        viewModelFactory { initializer { MedicationsViewModel(app.repository) } }
     }
     private val diagVm: HealthDiagnosticsViewModel by viewModels {
         viewModelFactory { initializer { HealthDiagnosticsViewModel(health) } }
@@ -74,6 +77,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val todayUi by vm.ui.collectAsStateWithLifecycle()
+                // Karta leków pokazuje przyjęcia z dnia oglądanego na ekranie „Dziś”.
+                LaunchedEffect(todayUi?.date) { todayUi?.date?.let(medsVm::setDate) }
                 BackHandler(enabled = screen == Screen.TODAY && todayUi?.isToday == false) { vm.backToToday() }
 
                 val healthLauncher = rememberLauncherForActivityResult(HealthConnectSleep.permissionContract()) {
@@ -90,6 +95,8 @@ class MainActivity : ComponentActivity() {
                         val sleepInfo by vm.sleepInfo.collectAsStateWithLifecycle()
                         val patientName by app.repository.patientName.collectAsStateWithLifecycle()
                         val infusions by infusionVm.sites.collectAsStateWithLifecycle()
+                        val medications by medsVm.medications.collectAsStateWithLifecycle()
+                        val intakes by medsVm.intakes.collectAsStateWithLifecycle()
                         state?.let {
                             TodayScreen(
                                 state = it,
@@ -118,6 +125,11 @@ class MainActivity : ComponentActivity() {
                                 onPatientName = { app.repository.setPatientName(it) },
                                 lastInfusion = infusions.firstOrNull(),
                                 onOpenInfusions = { screen = Screen.INFUSIONS },
+                                medications = medications,
+                                intakes = intakes,
+                                onRecordIntake = medsVm::record,
+                                onDeleteIntake = medsVm::deleteIntake,
+                                onOpenMedications = { screen = Screen.MEDICATIONS },
                             )
                         }
                     }
@@ -143,6 +155,16 @@ class MainActivity : ComponentActivity() {
                                 reportVm.load()
                                 screen = Screen.REPORT
                             },
+                        )
+                    }
+
+                    Screen.MEDICATIONS -> {
+                        val medications by medsVm.medications.collectAsStateWithLifecycle()
+                        MedicationsScreen(
+                            medications = medications,
+                            onAdd = medsVm::add,
+                            onRemove = medsVm::remove,
+                            onBack = { screen = Screen.TODAY },
                         )
                     }
 

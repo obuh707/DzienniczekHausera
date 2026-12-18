@@ -273,6 +273,7 @@ fun ReportScreen(
                 val byDay = data.entries.groupBy { it.date }
                 // Kroki z zegarka jako małe słupki pod każdym dniem (skala wspólna dla całego okresu).
                 val steps = data.activity?.steps.orEmpty()
+                val medsByDay = data.intakes.groupBy { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
                 val maxSteps = (steps.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
                 generateSequence(data.from) { it.plusDays(1) }.takeWhile { !it.isAfter(data.to) }.forEach { day ->
                     val e = byDay[day.toString()].orEmpty().associate { it.slot to it.hauserState }
@@ -296,6 +297,22 @@ fun ReportScreen(
                                 )
                             }
                         }
+                        // Leki: zielone kropki pod polami, w których przyjęto lek.
+                        val dayMeds = medsByDay[day].orEmpty()
+                        if (dayMeds.isNotEmpty()) {
+                            val medSlots = dayMeds.map {
+                                Slots.slotOf(Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalTime())
+                            }.toSet()
+                            Row(Modifier.fillMaxWidth().height(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                for (slot in 0 until Slots.PER_DAY) {
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        if (slot in medSlots) {
+                                            Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(MedGreen))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (steps.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.Bottom) {
                                 for (slot in 0 until Slots.PER_DAY) {
@@ -313,7 +330,9 @@ fun ReportScreen(
                     }
                 }
                 Text(
-                    "0:00 → 24:00" + if (steps.isNotEmpty()) " · szare słupki = kroki z zegarka" else "",
+                    "0:00 → 24:00" +
+                        (if (data.intakes.isNotEmpty()) " · zielone kropki = leki" else "") +
+                        (if (steps.isNotEmpty()) " · szare słupki = kroki z zegarka" else ""),
                     style = MaterialTheme.typography.labelMedium, color = Muted,
                 )
             }
@@ -325,7 +344,8 @@ fun ReportScreen(
             "Dawki dodatkowe: ${data.extraDoses.size} · obracanie dłoni: ${data.tests.size} · stukanie: ${data.taps.size}" +
                 " · wstań i idź: ${data.motion.count { it.testType == "tug" }}" +
                 " · równowaga: ${data.motion.count { it.testType == "balance" }}" +
-                " · wkłucia: ${data.infusionSites.size}",
+                " · wkłucia: ${data.infusionSites.size}" +
+                " · przyjęcia leków: ${data.intakes.size}",
             style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -391,6 +411,7 @@ private fun RangePickerDialog(initial: ReportRange, onPick: (LocalDate, LocalDat
 }
 
 private val StepsGray = Color(0xFF8D99A6)
+private val MedGreen = Color(0xFF2F7D45)
 
 /** Kroki i tętno z zegarka w podziale na stany Hausera. */
 @Composable
