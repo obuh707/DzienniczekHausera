@@ -50,7 +50,7 @@ private val lastFmt = DateTimeFormatter.ofPattern("d.MM H:mm", PL)
 
 /** Czytelne nazwy najczęstszych źródeł danych. */
 private fun sourceName(pkg: String) = when (pkg) {
-    "com.mi.health" -> "Mi Fitness"
+    "com.mi.health", "com.xiaomi.wearable" -> "Mi Fitness"
     "com.xiaomi.hm.health" -> "Zepp Life"
     "com.huami.watch.hmwatchmanager" -> "Zepp"
     "com.sec.android.app.shealth" -> "Samsung Health"
@@ -126,21 +126,33 @@ private fun TypeCard(t: TypeDiagnostics) {
             Text(t.label, style = MaterialTheme.typography.titleMedium)
             when {
                 !t.permissionGranted -> Text("Brak zgody na odczyt w Dzienniczku.", color = Color(0xFFB4530F))
-                t.error != null -> Text("Błąd odczytu: ${t.error}", color = Color(0xFFB4530F))
-                t.records == 0 -> Text("Brak danych z ostatnich 7 dni.", color = Color(0xFFB4530F))
+                !t.hasData && t.error == null -> Text("Brak danych z ostatnich 7 dni.", color = Color(0xFFB4530F))
                 else -> {
-                    Text(
-                        "Rekordów: ${t.records}" + if (t.samples != null && t.samples != t.records) " · pomiarów: ${t.samples}" else "",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    t.last?.let {
+                    t.total?.takeIf { it > 0 }?.let {
                         Text(
-                            "Ostatni: " + it.atZone(ZoneId.systemDefault()).format(lastFmt),
+                            String.format(PL, if (t.label == "Kroki") "Suma kroków: %,d" else "Pomiarów: %,d", it),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                    t.records?.takeIf { it > 0 }?.let {
+                        Text("Rekordów: $it", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    t.last?.let {
+                        Text("Ostatni: " + it.atZone(ZoneId.systemDefault()).format(lastFmt), style = MaterialTheme.typography.bodyMedium)
+                    }
                     if (t.sources.isNotEmpty()) {
                         Text("Źródło: " + t.sources.joinToString { sourceName(it) }, style = MaterialTheme.typography.bodyMedium, color = Muted)
+                    }
+                    if (t.error != null) {
+                        Text(
+                            if (t.hasData) {
+                                "Część zapisanych rekordów jest wadliwa (${t.error}) – sumy liczy Health Connect, więc raport działa."
+                            } else {
+                                "Błąd odczytu: ${t.error}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (t.hasData) Muted else Color(0xFFB4530F),
+                        )
                     }
                 }
             }
@@ -152,17 +164,16 @@ private fun diagnosis(hr: TypeDiagnostics?, steps: TypeDiagnostics?): String = w
     hr == null -> "Nie udało się sprawdzić tętna."
     !hr.permissionGranted ->
         "Dzienniczek nie ma zgody na odczyt tętna – dotknij „Nadaj brakujące zgody” i zaznacz „Tętno”."
-    hr.error != null ->
-        "Health Connect zwrócił błąd przy odczycie tętna. Spróbuj ponownie za chwilę; jeśli się powtarza, prześlij treść błędu."
-    hr.records == 0 && (steps?.records ?: 0) > 0 ->
-        "Kroki są, a tętna nie ma – czyli Mi Fitness nie zapisuje tętna do Health Connect. Sprawdź: " +
+    hr.hasData ->
+        "Tętno jest w Health Connect. W raporcie pokazujemy średnią z całego okresu i dla pól z wpisem stanu."
+    steps?.hasData == true ->
+        "Kroki są, a tętna nie ma – Mi Fitness nie zapisuje tętna do Health Connect. Sprawdź: " +
             "1) Ustawienia telefonu › Health Connect › Uprawnienia aplikacji › Mi Fitness – czy włączony jest zapis „Tętno”; " +
             "2) w Mi Fitness: Urządzenie › Tętno – czy włączony jest ciągły pomiar; " +
-            "3) zsynchronizuj zegarek w Mi Fitness. Mi Fitness bywa opóźniony – pełne tętno potrafi pojawić się po kilku dniach."
-    hr.records == 0 ->
-        "Brak tętna i kroków w Health Connect – Mi Fitness w ogóle nie przekazuje danych. Sprawdź połączenie: " +
-            "Mi Fitness › Profil › Dane zewnętrzne › Health Connect."
+            "3) zsynchronizuj zegarek w Mi Fitness. Tętno bywa przesyłane z opóźnieniem nawet kilku dni."
+    hr.error != null ->
+        "Health Connect zwrócił błąd przy odczycie tętna (${hr.error}). Spróbuj ponownie za chwilę."
     else ->
-        "Tętno jest w Health Connect. W raporcie średnie tętno pokazujemy dla pól z wpisem stanu oraz ogólnie dla całego okresu; " +
-            "jeśli tam jest „—”, w tych godzinach brakuje wpisów lub pomiarów."
+        "Brak tętna i kroków w Health Connect – Mi Fitness ich nie przekazuje. Sprawdź połączenie: " +
+            "Mi Fitness › Profil › Dane zewnętrzne › Health Connect."
 }

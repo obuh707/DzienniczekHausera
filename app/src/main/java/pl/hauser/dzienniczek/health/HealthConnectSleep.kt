@@ -10,6 +10,7 @@ import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import pl.hauser.dzienniczek.data.ActivityData
@@ -40,7 +41,12 @@ data class TypeDiagnostics(
     val sources: Set<String>,
     val last: Instant?,
     val error: String? = null,
-)
+    /** Suma z agregacji Health Connect (kroki: liczba kroków, tętno: liczba pomiarów). */
+    val total: Long? = null,
+) {
+    /** Czy w ogóle są dane – z rekordów albo z agregacji (gdy rekordów nie da się odczytać). */
+    val hasData: Boolean get() = (records ?: 0) > 0 || (total ?: 0) > 0
+}
 
 data class HealthDiagnostics(val status: HealthStatus, val days: Long, val types: List<TypeDiagnostics>)
 
@@ -145,14 +151,28 @@ class HealthConnectSleep(private val context: Context) {
         val from = to.minus(Duration.ofDays(days))
         val filter = TimeRangeFilter.between(from, to)
 
+        /**
+         * Najpierw agregacja (liczy Health Connect – działa też, gdy pojedyncze rekordy są wadliwe,
+         * np. Mi Fitness zapisuje kroki z początkiem równym końcowi), potem odczyt rekordów dla
+         * daty ostatniego pomiaru. Błąd odczytu rekordów nie przekreśla wyniku agregacji.
+         */
         suspend fun <T : Record> check(
             label: String,
             type: KClass<T>,
+            metric: AggregateMetric<Long>?,
             samplesOf: (T) -> Int,
             endOf: (T) -> Instant,
         ): TypeDiagnostics {
             val ok = HealthPermission.getReadPermission(type) in granted
             if (!ok) return TypeDiagnostics(label, false, null, null, emptySet(), null)
+            var total: Long? = null
+            var aggSources: Set<String> = emptySet()
+            if (metric != null) {
+                runCatching { client().aggregate(AggregateRequest(setOf(metric), filter)) }.getOrNull()?.let { r ->
+                    total = r[metric] ?: 0L
+                    aggSources = r.dataOrigins.map { it.packageName }.toSet()
+                }
+            }
             return try {
                 val all = ArrayList<T>()
                 var token: String? = null
@@ -168,11 +188,12 @@ class HealthConnectSleep(private val context: Context) {
                     permissionGranted = true,
                     records = all.size,
                     samples = all.sumOf(samplesOf),
-                    sources = all.map { it.metadata.dataOrigin.packageName }.toSet(),
+                    sources = all.map { it.metadata.dataOrigin.packageName }.toSet() + aggSources,
                     last = all.maxOfOrNull(endOf),
+                    total = total,
                 )
             } catch (e: Exception) {
-                TypeDiagnostics(label, true, null, null, emptySet(), null, e.message ?: e.javaClass.simpleName)
+                TypeDiagnostics(label, true, null, null, aggSources, null, e.message ?: e.javaClass.simpleName, total)
             }
         }
 
@@ -180,9 +201,9 @@ class HealthConnectSleep(private val context: Context) {
             status = if (PERMISSIONS.all { it in granted }) HealthStatus.READY else HealthStatus.NEEDS_PERMISSION,
             days = days,
             types = listOf(
-                check("Tętno", HeartRateRecord::class, { it.samples.size }, { it.endTime }),
-                check("Kroki", StepsRecord::class, { 1 }, { it.endTime }),
-                check("Sen", SleepSessionRecord::class, { 1 }, { it.endTime }),
+                check("Tętno", HeartRateRecord::class, HeartRateRecord.MEASUREMENTS_COUNT, { it.samples.size }, { it.endTime }),
+                check("Kroki", StepsRecord::class, StepsRecord.COUNT_TOTAL, { 1 }, { it.endTime }),
+                check("Sen", SleepSessionRecord::class, null, { 1 }, { it.endTime }),
             ),
         )
     }
