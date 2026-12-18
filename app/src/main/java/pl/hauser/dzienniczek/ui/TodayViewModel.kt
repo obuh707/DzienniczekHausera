@@ -104,7 +104,14 @@ class TodayViewModel(
                 !manual -> null
                 suggestion != null -> null
                 data.sessions.isEmpty() -> "Brak danych o śnie z ostatnich $SLEEP_SYNC_DAYS dni. Sprawdź, czy Mi Fitness zapisuje sen do Health Connect."
-                else -> "Sen z ostatnich $SLEEP_SYNC_DAYS dni jest już w dzienniczku."
+                else -> {
+                    // Pokazujemy, z kiedy jest najnowszy sen w Health Connect – wtedy od razu widać,
+                    // czy brakuje go w Health Connect (Mi Fitness jeszcze nie przekazał), czy tylko u nas.
+                    val newest = data.sessions.maxOf { it.end }.atZone(zone)
+                    "Sen z Health Connect jest już w dzienniczku. Najnowszy sen w Health Connect kończy się " +
+                        "%d.%02d o %d:%02d".format(newest.dayOfMonth, newest.monthValue, newest.hour, newest.minute) +
+                        " – nowszego Mi Fitness jeszcze nie przekazał."
+                }
             }
         }
     }
