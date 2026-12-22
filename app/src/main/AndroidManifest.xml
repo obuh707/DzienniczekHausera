@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
 
     <queries>
+        <package android:name="pl.lepszytrener" />
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
@@ -81,5 +82,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Wyniki dla aplikacji Lepszy Trener: tylko odczyt, dostęp sprawdzany po podpisie. -->
+        <provider
+            android:name=".TrenerProvider"
+            android:authorities="${applicationId}.trener"
+            android:exported="true" />
     </application>
 </manifest>
