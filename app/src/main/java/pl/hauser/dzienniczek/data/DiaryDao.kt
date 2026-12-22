@@ -128,4 +128,31 @@ interface DiaryDao {
 
     @Query("SELECT * FROM medication_intakes WHERE at BETWEEN :from AND :to ORDER BY at")
     suspend fun intakesBetween(from: Long, to: Long): List<MedicationIntake>
+
+    @Insert
+    suspend fun insertSurvey(s: SymptomSurvey): Long
+
+    @Query("DELETE FROM symptom_surveys WHERE id = :id")
+    suspend fun deleteSurvey(id: Long)
+
+    @Query("SELECT * FROM symptom_surveys ORDER BY at DESC LIMIT 1")
+    fun observeLatestSurvey(): Flow<SymptomSurvey?>
+
+    @Query("SELECT * FROM symptom_surveys WHERE at BETWEEN :from AND :to ORDER BY at")
+    suspend fun surveysBetween(from: Long, to: Long): List<SymptomSurvey>
+
+    @Query("SELECT * FROM symptom_surveys WHERE at < :before ORDER BY at DESC LIMIT 1")
+    suspend fun surveyBefore(before: Long): SymptomSurvey?
+
+    @Insert
+    suspend fun insertEvent(e: DiaryEvent): Long
+
+    @Query("DELETE FROM diary_events WHERE id = :id")
+    suspend fun deleteEvent(id: Long)
+
+    @Query("SELECT * FROM diary_events WHERE at BETWEEN :from AND :to ORDER BY at")
+    fun observeEvents(from: Long, to: Long): Flow<List<DiaryEvent>>
+
+    @Query("SELECT * FROM diary_events WHERE at BETWEEN :from AND :to ORDER BY at")
+    suspend fun eventsBetween(from: Long, to: Long): List<DiaryEvent>
 }

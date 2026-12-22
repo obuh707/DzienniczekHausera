@@ -75,6 +75,12 @@ Dane są tylko czytane z Health Connect przy otwarciu raportu – aplikacja ich 
 - **Przyjęcie**: dotknij leku na karcie „Leki”, potwierdź godzinę (domyślnie teraz) i dawkę. Działa też przy uzupełnianiu wcześniejszego dnia. Błędny wpis można usunąć.
 - **Raport i PDF**: zielona kropka na karcie Hausera w polu, w którym przyjęto lek, oraz tabela „Leki przyjęte”.
 
+### Ankieta objawów, zmiany i zdarzenia
+- **Ankieta objawów** (raz w tygodniu, ok. 2 min): 24 objawy ruchowe i pozaruchowe (sen, nastrój, pamięć, zaparcia, pęcherz, zawroty, ból…), każdy na suwaku 0–100 za ostatnie 7 dni. Suwaki startują od poprzedniej ankiety. Ekran „Dziś” przypomina, gdy minął tydzień. To własna lista aplikacji – do porównywania pacjenta z nim samym, nie zwalidowana skala kliniczna.
+- **Zmiany**: ostatnie 4 tygodnie wobec poprzednich 4 – czas OFF, ON z kłopotliwymi dyskinezami, testy ruchowe (% normy), wynik ankiety, upadki i zamrożenia. Przy wyraźnym pogorszeniu (progi celowo wysokie) ekran „Dziś” pokazuje „warto porozmawiać z lekarzem”. To podpowiedź, nie diagnoza.
+- **Zdarzenia** jednym dotknięciem z godziną i opisem: upadek (U), zamrożenie chodu (Z), posiłek białkowy (P), skutek uboczny (S), inne (I). Na karcie Hausera jako kolorowe litery.
+- W raporcie i PDF: tabela zmian, ankieta (objawy od najbardziej dokuczliwych, porównanie z poprzednią) i lista zdarzeń.
+
 ### Raport i PDF
 **Raport** (3, 7, 30 dni albo dowolny zakres dat z kalendarza, do roku): czas OFF i ON z kłopotliwymi dyskinezami (godz./dobę i % czuwania), dobry czas ON, karta Hausera, liczba dawek dodatkowych i testów. **Zapisz PDF** tworzy kartę A4 w poziomie: kolory **i litery** (czytelne po druku czarno-białym), dawki dodatkowe, ustawienia i zmiany profilu pompy, tabela testów z % normy.
 

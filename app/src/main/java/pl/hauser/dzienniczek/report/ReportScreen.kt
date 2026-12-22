@@ -32,6 +32,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Alignment
 import pl.hauser.dzienniczek.data.SlotRef
+import pl.hauser.dzienniczek.data.Change
+import pl.hauser.dzienniczek.data.EventType
+import pl.hauser.dzienniczek.data.Symptoms
+import pl.hauser.dzienniczek.data.Trend
+import pl.hauser.dzienniczek.data.eventType
+import pl.hauser.dzienniczek.data.scoreMap
+import pl.hauser.dzienniczek.data.total
+import pl.hauser.dzienniczek.ui.EventBadge
+import pl.hauser.dzienniczek.ui.dateLabel
+import kotlin.math.roundToInt
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -274,6 +284,7 @@ fun ReportScreen(
                 // Kroki z zegarka jako małe słupki pod każdym dniem (skala wspólna dla całego okresu).
                 val steps = data.activity?.steps.orEmpty()
                 val medsByDay = data.intakes.groupBy { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
+                val eventsByDay = data.events.groupBy { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
                 val maxSteps = (steps.values.maxOrNull() ?: 0L).coerceAtLeast(1L)
                 generateSequence(data.from) { it.plusDays(1) }.takeWhile { !it.isAfter(data.to) }.forEach { day ->
                     val e = byDay[day.toString()].orEmpty().associate { it.slot to it.hauserState }
@@ -295,6 +306,20 @@ fun ReportScreen(
                                         .padding(horizontal = 0.5.dp)
                                         .background(e[slot]?.color ?: EmptySlot),
                                 )
+                            }
+                        }
+                        // Zdarzenia (upadek, zamrożenie…): kolorowe litery pod polami.
+                        val dayEvents = eventsByDay[day].orEmpty()
+                        if (dayEvents.isNotEmpty()) {
+                            val bySlot = dayEvents.groupBy {
+                                Slots.slotOf(Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalTime())
+                            }
+                            Row(Modifier.fillMaxWidth().height(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                for (slot in 0 until Slots.PER_DAY) {
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        bySlot[slot]?.firstOrNull()?.let { EventBadge(it.eventType, 11) }
+                                    }
+                                }
                             }
                         }
                         // Leki: zielone kropki pod polami, w których przyjęto lek.
@@ -332,6 +357,7 @@ fun ReportScreen(
                 Text(
                     "0:00 → 24:00" +
                         (if (data.intakes.isNotEmpty()) " · zielone kropki = leki" else "") +
+                        (if (data.events.isNotEmpty()) " · litery = zdarzenia (U upadek, Z zamrożenie, P posiłek białkowy, S skutek uboczny, I inne)" else "") +
                         (if (steps.isNotEmpty()) " · szare słupki = kroki z zegarka" else ""),
                     style = MaterialTheme.typography.labelMedium, color = Muted,
                 )
@@ -339,13 +365,17 @@ fun ReportScreen(
         }
 
         ActivityCard(data, activityStatus, onRequestActivity, onDiagnostics)
+        ChangesCard(data.changes)
+        SurveyCard(data)
+        EventsSummary(data)
 
         Text(
             "Dawki dodatkowe: ${data.extraDoses.size} · obracanie dłoni: ${data.tests.size} · stukanie: ${data.taps.size}" +
                 " · wstań i idź: ${data.motion.count { it.testType == "tug" }}" +
                 " · równowaga: ${data.motion.count { it.testType == "balance" }}" +
                 " · wkłucia: ${data.infusionSites.size}" +
-                " · przyjęcia leków: ${data.intakes.size}",
+                " · przyjęcia leków: ${data.intakes.size}" +
+                " · zdarzenia: ${data.events.size}",
             style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -476,6 +506,101 @@ private fun ActivityCard(data: ReportData, status: ActivityStatus, onRequest: ()
                         "Średnie z pól dzienniczka oznaczonych danym stanem. Dane z Health Connect (np. Mi Fitness).",
                         style = MaterialTheme.typography.labelMedium, color = Muted,
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Ostatnie 4 tygodnie wobec poprzednich 4 – niezależnie od wybranego okresu raportu. */
+@Composable
+private fun ChangesCard(changes: List<Change>) {
+    if (changes.isEmpty()) return
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Zmiany: ostatnie 4 tygodnie wobec poprzednich 4", style = MaterialTheme.typography.titleMedium)
+            changes.forEach { c ->
+                val (mark, color) = when (c.trend) {
+                    Trend.WORSE -> "▲ gorzej" to Color(0xFFB4530F)
+                    Trend.BETTER -> "▼ lepiej" to Color(0xFF2F7D45)
+                    Trend.STABLE -> "bez wyraźnej zmiany" to Muted
+                }
+                Column {
+                    Text(c.label, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        String.format(PL, c.format, c.before) + " → " + String.format(PL, c.format, c.after) + "  ·  " + mark,
+                        style = MaterialTheme.typography.bodyMedium, color = color,
+                    )
+                }
+            }
+            if (changes.any { it.trend == Trend.WORSE }) {
+                Text("Wyraźne pogorszenie – warto porozmawiać o nim z lekarzem.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                "Progi celowo wysokie, żeby nie reagować na zwykłe wahania. To podpowiedź, nie diagnoza.",
+                style = MaterialTheme.typography.labelMedium, color = Muted,
+            )
+        }
+    }
+}
+
+/** Ankieta objawów: najnowsza w okresie, porównana z poprzednią, i przebieg wyniku łącznego. */
+@Composable
+private fun SurveyCard(data: ReportData) {
+    val latest = data.surveys.lastOrNull() ?: return
+    val previous = data.surveys.dropLast(1).lastOrNull() ?: data.surveyBefore
+    val now = latest.scoreMap()
+    val before = previous?.scoreMap().orEmpty()
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Ankieta objawów", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Najnowsza: ${latest.dateLabel()} · wynik łączny ${latest.total().roundToInt()}" +
+                    (previous?.let { " (poprzednio ${it.total().roundToInt()}, ${it.dateLabel()})" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            val top = Symptoms.ranked(now, min = 30.0)
+            if (top.isEmpty()) {
+                Text("Żaden objaw nie przekroczył 30/100.", style = MaterialTheme.typography.bodyMedium, color = Muted)
+            } else {
+                Text("Najbardziej dokuczliwe (≥ 30/100):", style = MaterialTheme.typography.labelMedium, color = Muted)
+                top.forEach { (s, v) ->
+                    val prev = before[s.key]
+                    val diff = prev?.let { v - it }
+                    Row {
+                        Text(s.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${v.roundToInt()}" + (diff?.takeIf { kotlin.math.abs(it) >= 10 }?.let { if (it > 0) " ▲${it.roundToInt()}" else " ▼${(-it).roundToInt()}" } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                            color = if ((diff ?: 0.0) >= 10) Color(0xFFB4530F) else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+            if (data.surveys.size > 1) {
+                Text(
+                    "Przebieg: " + data.surveys.joinToString(" · ") { "${it.dateLabel().dropLast(5)} ${it.total().roundToInt()}" },
+                    style = MaterialTheme.typography.labelMedium, color = Muted,
+                )
+            }
+            if (latest.note.isNotBlank()) Text("Uwagi: ${latest.note}", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun EventsSummary(data: ReportData) {
+    if (data.events.isEmpty()) return
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Zdarzenia w okresie", style = MaterialTheme.typography.titleMedium)
+            EventType.entries.forEach { t ->
+                val n = data.events.count { it.eventType == t }
+                if (n > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EventBadge(t, 18)
+                        Text("  ${t.label}: $n", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }

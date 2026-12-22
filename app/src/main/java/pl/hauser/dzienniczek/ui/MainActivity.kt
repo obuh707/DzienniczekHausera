@@ -31,7 +31,7 @@ import pl.hauser.dzienniczek.ui.theme.DiaryTheme
 import java.time.LocalDate
 
 /** Ekrany aplikacji – na razie bez biblioteki nawigacji, wystarczy prosty przełącznik. */
-private enum class Screen { TODAY, PUMP, INFUSIONS, MEDICATIONS, TESTS, TAP, REPORT, HEALTH_DIAG }
+private enum class Screen { TODAY, PUMP, INFUSIONS, MEDICATIONS, SURVEY, TESTS, TAP, REPORT, HEALTH_DIAG }
 
 class MainActivity : ComponentActivity() {
 
@@ -52,6 +52,12 @@ class MainActivity : ComponentActivity() {
     }
     private val medsVm: MedicationsViewModel by viewModels {
         viewModelFactory { initializer { MedicationsViewModel(app.repository) } }
+    }
+    private val surveyVm: SurveyViewModel by viewModels {
+        viewModelFactory { initializer { SurveyViewModel(app.repository) } }
+    }
+    private val eventsVm: EventsViewModel by viewModels {
+        viewModelFactory { initializer { EventsViewModel(app.repository) } }
     }
     private val diagVm: HealthDiagnosticsViewModel by viewModels {
         viewModelFactory { initializer { HealthDiagnosticsViewModel(health) } }
@@ -78,7 +84,12 @@ class MainActivity : ComponentActivity() {
                 }
                 val todayUi by vm.ui.collectAsStateWithLifecycle()
                 // Karta leków pokazuje przyjęcia z dnia oglądanego na ekranie „Dziś”.
-                LaunchedEffect(todayUi?.date) { todayUi?.date?.let(medsVm::setDate) }
+                LaunchedEffect(todayUi?.date) {
+                    todayUi?.date?.let {
+                        medsVm.setDate(it)
+                        eventsVm.setDate(it)
+                    }
+                }
                 BackHandler(enabled = screen == Screen.TODAY && todayUi?.isToday == false) { vm.backToToday() }
 
                 val healthLauncher = rememberLauncherForActivityResult(HealthConnectSleep.permissionContract()) {
@@ -97,6 +108,9 @@ class MainActivity : ComponentActivity() {
                         val infusions by infusionVm.sites.collectAsStateWithLifecycle()
                         val medications by medsVm.medications.collectAsStateWithLifecycle()
                         val intakes by medsVm.intakes.collectAsStateWithLifecycle()
+                        val latestSurvey by surveyVm.latest.collectAsStateWithLifecycle()
+                        val changes by surveyVm.changes.collectAsStateWithLifecycle()
+                        val events by eventsVm.events.collectAsStateWithLifecycle()
                         state?.let {
                             TodayScreen(
                                 state = it,
@@ -130,6 +144,12 @@ class MainActivity : ComponentActivity() {
                                 onRecordIntake = medsVm::record,
                                 onDeleteIntake = medsVm::deleteIntake,
                                 onOpenMedications = { screen = Screen.MEDICATIONS },
+                                latestSurvey = latestSurvey,
+                                changes = changes,
+                                onOpenSurvey = { screen = Screen.SURVEY },
+                                events = events,
+                                onAddEvent = eventsVm::add,
+                                onDeleteEvent = eventsVm::delete,
                             )
                         }
                     }
@@ -156,6 +176,11 @@ class MainActivity : ComponentActivity() {
                                 screen = Screen.REPORT
                             },
                         )
+                    }
+
+                    Screen.SURVEY -> {
+                        val latest by surveyVm.latest.collectAsStateWithLifecycle()
+                        SurveyScreen(latest = latest, onSave = surveyVm::save, onBack = { screen = Screen.TODAY })
                     }
 
                     Screen.MEDICATIONS -> {
@@ -254,6 +279,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        surveyVm.refreshChanges()
         // Mi Fitness mógł w międzyczasie zsynchronizować sen do Health Connect.
         vm.refreshSleep()
     }

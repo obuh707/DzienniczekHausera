@@ -153,3 +153,26 @@ data class MedicationIntake(
 /** „Madopar 125 mg” – poza klasą encji, żeby Room nie brał tego za kolumnę. */
 val MedicationIntake.label: String get() = if (dose.isBlank()) name else "$name $dose"
 val Medication.label: String get() = if (dose.isBlank()) name else "$name $dose"
+
+/** Wypełniona ankieta objawów: oceny 0–100 zapisane jako „klucz=wartość;…” ([pl.hauser.analysis.MetricsCodec]). */
+@Entity(tableName = "symptom_surveys")
+data class SymptomSurvey(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val scores: String,
+    val note: String = "",
+)
+
+fun SymptomSurvey.scoreMap(): Map<String, Double> = pl.hauser.analysis.MetricsCodec.decode(scores)
+fun SymptomSurvey.total(): Double = Symptoms.total(scoreMap())
+
+/** Szybkie zdarzenie: upadek, zamrożenie chodu, posiłek białkowy, skutek uboczny, inne ([EventType.code]). */
+@Entity(tableName = "diary_events")
+data class DiaryEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val type: String,
+    val note: String = "",
+)
+
+val DiaryEvent.eventType: EventType get() = EventType.fromCode(type)

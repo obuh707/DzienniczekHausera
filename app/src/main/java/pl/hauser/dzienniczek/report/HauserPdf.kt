@@ -11,7 +11,14 @@ import pl.hauser.analysis.Baseline
 import pl.hauser.analysis.MotionTest
 import pl.hauser.analysis.TugMetrics
 import pl.hauser.analysis.TapAnalyzer
+import pl.hauser.dzienniczek.data.EventType
 import pl.hauser.dzienniczek.data.HauserState
+import pl.hauser.dzienniczek.data.SymptomSurvey
+import pl.hauser.dzienniczek.data.Symptoms
+import pl.hauser.dzienniczek.data.Trend
+import pl.hauser.dzienniczek.data.eventType
+import pl.hauser.dzienniczek.data.scoreMap
+import pl.hauser.dzienniczek.data.total
 import pl.hauser.dzienniczek.data.MotionResult
 import pl.hauser.dzienniczek.data.balance
 import pl.hauser.dzienniczek.data.tug
@@ -73,6 +80,9 @@ object HauserPdf {
             header(pager, data)
             grid(pager, data)
             summary(pager, data)
+            changes(pager, data)
+            survey(pager, data)
+            events(pager, data)
             activity(pager, data)
             pump(pager, data)
             infusions(pager, data)
@@ -172,6 +182,9 @@ object HauserPdf {
         // Kroki z zegarka: słupki pod każdym dniem, skala wspólna dla okresu.
         val steps = d.activity?.steps.orEmpty()
         val stepsH = if (steps.isEmpty()) 0f else 9f
+        // Zdarzenia: pas z kolorowymi literami pod dniem (tylko gdy w okresie są zdarzenia).
+        val eventsByDay = d.events.groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }
+        val evH = if (d.events.isEmpty()) 0f else 10f
         val maxSteps = (steps.values.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
         val stepsPaint = fill(0xFF8D99A6.toInt())
 
@@ -185,7 +198,7 @@ object HauserPdf {
         p.ensure(13 + rowH * minOf(days.size, 3))
         hoursHeader()
         for (day in days) {
-            if (p.y + rowH + stepsH > H - M - 14) {
+            if (p.y + rowH + stepsH + evH > H - M - 14) {
                 p.newPage()
                 hoursHeader()
             }
@@ -228,7 +241,18 @@ object HauserPdf {
                     c.drawRect(x + 0.5f, base - h, x + cellW - 0.5f, base, stepsPaint)
                 }
             }
-            p.y += rowH + stepsH + 3
+            if (evH > 0) {
+                val cy = p.y + rowH + stepsH + evH / 2 + 0.5f
+                eventsByDay[day].orEmpty().forEach { e ->
+                    val t = Instant.ofEpochMilli(e.at).atZone(zone).toLocalTime()
+                    val x = x0 + (t.hour * 60 + t.minute) / 30f * cellW
+                    c.drawCircle(x, cy, 4.5f, fill(e.eventType.argb.toInt()))
+                    val lt = text(6f, Color.WHITE, bold = true)
+                    lt.textAlign = Paint.Align.CENTER
+                    c.drawText(e.eventType.letter, x, cy + 2.2f, lt)
+                }
+            }
+            p.y += rowH + stepsH + evH + 3
         }
         p.ensure(30)
         val c = p.canvas
@@ -244,7 +268,8 @@ object HauserPdf {
         c.drawText(
             "▼ = dawka dodatkowa" +
                 (if (d.intakes.isNotEmpty()) "   ● (zielona) = lek z listy" else "") +
-                (if (stepsH > 0) "   szare słupki = kroki z zegarka" else ""),
+                (if (stepsH > 0) "   szare słupki = kroki z zegarka" else "") +
+                (if (evH > 0) "   zdarzenia: U upadek, Z zamrożenie, P posiłek białkowy, S skutek uboczny, I inne" else ""),
             x, p.y + 8.5f, text(8f),
         )
         p.y += 24
@@ -514,6 +539,68 @@ object HauserPdf {
             floatArrayOf(M, M + 90, M + 300),
             rows,
             "Wpisy pacjenta z listy leków; na karcie Hausera oznaczone zieloną kropką.",
+        )
+    }
+
+    private fun changes(p: Pager, d: ReportData) {
+        val rows = d.changes.map { c ->
+            listOf(
+                c.label,
+                String.format(PL, c.format, c.before),
+                String.format(PL, c.format, c.after),
+                when (c.trend) {
+                    Trend.WORSE -> "gorzej"
+                    Trend.BETTER -> "lepiej"
+                    Trend.STABLE -> "bez wyraźnej zmiany"
+                },
+            )
+        }
+        table(
+            p, "Zmiany: ostatnie 4 tygodnie wobec poprzednich 4",
+            listOf("wskaźnik", "poprzednie 4 tyg.", "ostatnie 4 tyg.", "ocena"),
+            floatArrayOf(M, M + 200, M + 310, M + 420),
+            rows,
+            "Porównanie niezależne od okresu raportu. Progi celowo wysokie; to podpowiedź do rozmowy, nie diagnoza.",
+        )
+    }
+
+    private fun survey(p: Pager, d: ReportData) {
+        val latest = d.surveys.lastOrNull() ?: return
+        val previous = d.surveys.dropLast(1).lastOrNull() ?: d.surveyBefore
+        val now = latest.scoreMap()
+        val before = previous?.scoreMap().orEmpty()
+        val rows = Symptoms.ranked(now, min = 1.0).map { (s, v) ->
+            listOf(s.label, String.format(PL, "%.0f", v), before[s.key]?.let { String.format(PL, "%.0f", it) } ?: "")
+        }
+        val zone = ZoneId.systemDefault()
+        fun dl(x: SymptomSurvey) = LocalDateTime.ofInstant(Instant.ofEpochMilli(x.at), zone).format(dateFmt)
+        table(
+            p,
+            "Ankieta objawów (0–100, ostatnie 7 dni) – ${dl(latest)}, wynik łączny ${String.format(PL, "%.0f", latest.total())}" +
+                (previous?.let { "; poprzednia ${dl(it)}: ${String.format(PL, "%.0f", it.total())}" } ?: ""),
+            listOf("objaw (od najbardziej dokuczliwego)", "teraz", "poprzednio"),
+            floatArrayOf(M, M + 260, M + 320),
+            rows,
+            (if (d.surveys.size > 1) "Przebieg w okresie: " + d.surveys.joinToString(", ") { "${dl(it)} ${String.format(PL, "%.0f", it.total())}" } + ". " else "") +
+                "Własna lista objawów aplikacji – porównanie pacjenta z nim samym, nie skala kliniczna.",
+        )
+    }
+
+    private fun events(p: Pager, d: ReportData) {
+        val zone = ZoneId.systemDefault()
+        val rows = d.events.map { e ->
+            listOf(
+                LocalDateTime.ofInstant(Instant.ofEpochMilli(e.at), zone).format(timeFmt),
+                e.eventType.label,
+                e.note,
+            )
+        }
+        table(
+            p, "Zdarzenia",
+            listOf("kiedy", "zdarzenie", "opis"),
+            floatArrayOf(M, M + 90, M + 220),
+            rows,
+            EventType.entries.mapNotNull { t -> d.events.count { it.eventType == t }.takeIf { it > 0 }?.let { "${t.label}: $it" } }.joinToString(" · "),
         )
     }
 }

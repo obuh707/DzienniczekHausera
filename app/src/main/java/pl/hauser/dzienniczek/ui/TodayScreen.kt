@@ -35,7 +35,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import pl.hauser.dzienniczek.data.Change
+import pl.hauser.dzienniczek.data.DiaryEvent
+import pl.hauser.dzienniczek.data.EventType
 import pl.hauser.dzienniczek.data.InfusionSite
+import pl.hauser.dzienniczek.data.SymptomSurvey
 import pl.hauser.dzienniczek.data.Medication
 import pl.hauser.dzienniczek.data.MedicationIntake
 import pl.hauser.dzienniczek.data.PatientStore
@@ -103,6 +107,12 @@ fun TodayScreen(
     onRecordIntake: (Medication, String, Long) -> Unit,
     onDeleteIntake: (Long) -> Unit,
     onOpenMedications: () -> Unit,
+    latestSurvey: SymptomSurvey?,
+    changes: List<Change>,
+    onOpenSurvey: () -> Unit,
+    events: List<DiaryEvent>,
+    onAddEvent: (EventType, Long, String) -> Unit,
+    onDeleteEvent: (Long) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -126,6 +136,7 @@ fun TodayScreen(
         }
 
         if (state.isToday) {
+            SurveyAndChangesCard(latestSurvey, changes, onOpenSurvey, onOpenReport)
             SleepCard(sleep, healthStatus, sleepInfo, onConnectHealth, onSyncSleep, onApproveSleep, onDismissSleep)
             PumpCard(state, lastInfusion, onOpenInfusions, onOpenPumpSettings, onProfile, onExtraDose)
         } else {
@@ -145,6 +156,13 @@ fun TodayScreen(
             onRecord = onRecordIntake,
             onDeleteIntake = onDeleteIntake,
             onOpenList = onOpenMedications,
+        )
+        EventsCard(
+            date = state.date,
+            isToday = state.isToday,
+            events = events,
+            onAdd = onAddEvent,
+            onDelete = onDeleteEvent,
         )
     }
 }

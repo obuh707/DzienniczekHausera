@@ -2,6 +2,7 @@ package pl.hauser.dzienniczek.data
 
 import kotlinx.coroutines.flow.Flow
 import pl.hauser.analysis.BalanceAnalyzer
+import pl.hauser.analysis.Baseline
 import pl.hauser.analysis.MetricsCodec
 import pl.hauser.analysis.MotionPayload
 import pl.hauser.analysis.MotionRecording
@@ -224,6 +225,65 @@ class DiaryRepository(
 
     fun observeIntakes(date: LocalDate): Flow<List<MedicationIntake>> = dao.observeIntakes(startMillis(date), endMillis(date))
 
+    // --- Ankieta objawów ---
+
+    fun observeLatestSurvey(): Flow<SymptomSurvey?> = dao.observeLatestSurvey()
+
+    suspend fun saveSurvey(scores: Map<String, Double>, note: String) {
+        dao.insertSurvey(SymptomSurvey(at = System.currentTimeMillis(), scores = MetricsCodec.encode(scores), note = note.trim()))
+    }
+
+    suspend fun deleteSurvey(id: Long) = dao.deleteSurvey(id)
+
+    // --- Szybkie zdarzenia ---
+
+    suspend fun addEvent(type: EventType, at: Long, note: String) {
+        dao.insertEvent(DiaryEvent(at = at, type = type.code, note = note.trim()))
+    }
+
+    suspend fun deleteEvent(id: Long) = dao.deleteEvent(id)
+
+    fun observeEvents(date: LocalDate): Flow<List<DiaryEvent>> = dao.observeEvents(startMillis(date), endMillis(date))
+
+    // --- Zmiany: ostatnie 4 tygodnie wobec poprzednich 4 ---
+
+    suspend fun windowStats(from: LocalDate, to: LocalDate): WindowStats {
+        val a = startMillis(from)
+        val b = endMillis(to)
+        val summary = ReportCalculator.summarize(dao.entriesBetween(from.toString(), to.toString()), from, to)
+        val rotBase = dao.baseline().map { it.toMetrics() }
+        val rot = dao.testResultsBetween(a, b).mapNotNull { Baseline.percentOf(it.toMetrics(), rotBase)?.toDouble() }
+        val tapBase = dao.tapBaseline()
+        val tap = dao.tapResultsBetween(a, b).mapNotNull { t ->
+            TapAnalyzer.percentOfBaseline(t.toMetrics(), tapBase.filter { it.hand == t.hand }.map { it.toMetrics() })?.toDouble()
+        }
+        val surveys = dao.surveysBetween(a, b).map { it.total() }
+        val events = dao.eventsBetween(a, b)
+        return WindowStats(
+            coverage = summary.coverage,
+            offHoursPerDay = summary.hoursPerDay[HauserState.OFF],
+            troublesomeDyskHoursPerDay = summary.hoursPerDay[HauserState.ON_TROUBLESOME_DYSK],
+            rotationPct = median(rot),
+            tapPct = median(tap),
+            surveyTotal = surveys.takeIf { it.isNotEmpty() }?.average(),
+            falls = events.count { it.eventType == EventType.FALL },
+            freezes = events.count { it.eventType == EventType.FREEZE },
+        )
+    }
+
+    private fun median(x: List<Double>): Double? {
+        if (x.isEmpty()) return null
+        val s = x.sorted()
+        return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
+    }
+
+    /** Porównanie ostatnich 28 dni z 28 dniami wcześniej. */
+    suspend fun recentChanges(today: LocalDate = LocalDate.now()): List<Change> {
+        val before = windowStats(today.minusDays(55), today.minusDays(28))
+        val after = windowStats(today.minusDays(27), today)
+        return ChangeDetector.compare(before, after)
+    }
+
     // --- Dane do raportu ---
 
     suspend fun reportData(from: LocalDate, to: LocalDate): ReportData {
@@ -245,6 +305,10 @@ class DiaryRepository(
             motionBaseline = dao.motionBaseline(),
             infusionSites = dao.infusionSitesBetween(startMillis(from), endMillis(to)),
             intakes = dao.intakesBetween(startMillis(from), endMillis(to)),
+            surveys = dao.surveysBetween(startMillis(from), endMillis(to)),
+            surveyBefore = dao.surveyBefore(startMillis(from)),
+            events = dao.eventsBetween(startMillis(from), endMillis(to)),
+            changes = recentChanges(),
         )
     }
 
@@ -270,6 +334,12 @@ data class ReportData(
     val motionBaseline: List<MotionResult> = emptyList(),
     val infusionSites: List<InfusionSite> = emptyList(),
     val intakes: List<MedicationIntake> = emptyList(),
+    val surveys: List<SymptomSurvey> = emptyList(),
+    /** Ostatnia ankieta sprzed okresu raportu – do porównania. */
+    val surveyBefore: SymptomSurvey? = null,
+    val events: List<DiaryEvent> = emptyList(),
+    /** Ostatnie 4 tygodnie wobec poprzednich 4 (niezależnie od wybranego okresu). */
+    val changes: List<Change> = emptyList(),
     /** Kroki i tętno z Health Connect; null = niedostępne (brak zgody, za długi okres). */
     val activity: ActivityData? = null,
 ) {
